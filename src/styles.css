@@ -404,8 +404,14 @@ button { cursor: pointer; }
   gap: 10px;
   margin-top: 230px;
 }
-.hud-mid-row > .hud-card {
+.hud-mid-row > .hud-card,
+.hud-left-col {
   width: 122px;
+}
+.hud-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 @media (min-width: 640px) {
@@ -414,9 +420,10 @@ button { cursor: pointer; }
     padding: 20px;
   }
   .hud-mid-row {
-    margin-top: 270px;
+    margin-top: 250px;
   }
-  .hud-mid-row > .hud-card {
+  .hud-mid-row > .hud-card,
+  .hud-left-col {
     width: 152px;
   }
 }

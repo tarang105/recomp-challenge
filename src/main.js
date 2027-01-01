@@ -817,11 +817,33 @@ function renderDashboard(root) {
 
       <!-- Mid Row: Compact Edge Gauges (keeps body clearly visible in center) -->
       <div class="hud-mid-row">
-        <div class="hud-card">
-          <div class="hud-title"><span>Streak</span></div>
-          <div class="hud-ring-wrap">
-            <svg viewBox="0 0 58 58">${radialTicks}</svg>
-            <span class="hud-val" style="font-size:18px;">${activeM.streak}</span>
+        <div class="hud-left-col">
+          <div class="hud-card">
+            <div class="hud-title">
+              <span>Steps</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--crema)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/>
+                <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/>
+              </svg>
+            </div>
+            <div style="margin-top:4px;display:flex;align-items:baseline;justify-content:center;gap:2px;">
+              <span class="hud-val" style="font-size:19px;">${(() => {
+                const s = Number(activeM.todayLog?.stepCount);
+                if (!Number.isFinite(s) || s <= 0) return '—';
+                return s >= 1000 ? `${(s / 1000).toFixed(1)}k` : `${s}`;
+              })()}</span>
+            </div>
+            <div class="hud-linear-track" style="margin:5px 0 0;">
+              <div class="hud-linear-fill" style="width:${Math.min(100, Math.round(((Number(activeM.todayLog?.stepCount) || 0) / Math.max(1, activeUser.stepGoal || 8000)) * 100))}%;"></div>
+            </div>
+          </div>
+
+          <div class="hud-card">
+            <div class="hud-title"><span>Streak</span></div>
+            <div class="hud-ring-wrap">
+              <svg viewBox="0 0 58 58">${radialTicks}</svg>
+              <span class="hud-val" style="font-size:18px;">${activeM.streak}</span>
+            </div>
           </div>
         </div>
 
@@ -888,8 +910,8 @@ function renderDashboard(root) {
       </div>
     ` : ''}
 
-    <section class="grid-2">
-      ${[['p1', u1, m1], ['p2', u2, m2]].map(([, u, m]) => {
+    <section>
+      ${[[activeId, activeUser, activeM]].map(([, u, m]) => {
         const tH = m.todayLog?.habits || {};
         const done = countHabitsDone(m.todayLog);
         const pctClamped = Math.max(0, Math.min(100, m.pct));
