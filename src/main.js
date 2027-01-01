@@ -523,10 +523,12 @@ function getLastLoggedDayIdx(userId) {
 function buildSeries(userId) {
   const u = state.users[userId];
   const raw = [];
+  const rawSteps = [];
   const lastIdx = getLastLoggedDayIdx(userId);
   return Array.from({ length: TOTAL_DAYS }, (_, i) => {
     const date = addDays(state.startDate, i);
-    const w = getLog(userId, date)?.weight;
+    const log = getLog(userId, date);
+    const w = log?.weight;
     const valid = typeof w === 'number' && !Number.isNaN(w) ? w : null;
     raw.push(valid);
     const win = [];
@@ -534,12 +536,22 @@ function buildSeries(userId) {
     const avgW = (valid !== null || (i <= lastIdx && win.length)) ? win.reduce((a, b) => a + b, 0) / win.length : null;
     const rawLost = valid !== null ? +(u.startWeight - valid).toFixed(2) : null;
     const avgLost = avgW !== null ? +(u.startWeight - avgW).toFixed(2) : null;
+
+    const sc = log?.stepCount;
+    const validSteps = typeof sc === 'number' && !Number.isNaN(sc) && sc > 0 ? sc : null;
+    rawSteps.push(validSteps);
+    const sWin = [];
+    for (let j = Math.max(0, i - 6); j <= i; j++) if (rawSteps[j] !== null) sWin.push(rawSteps[j]);
+    const avgSteps = validSteps !== null ? Math.round(sWin.reduce((a, b) => a + b, 0) / sWin.length) : null;
+
     return {
       idx: i, day: i + 1, date, weight: valid,
       avgWeight: avgW !== null ? +avgW.toFixed(2) : null,
       rawLost, avgLost,
       rawPct: rawLost !== null && state.targetLossKg > 0 ? +((rawLost / state.targetLossKg) * 100).toFixed(1) : null,
-      avgPct: avgLost !== null && state.targetLossKg > 0 ? +((avgLost / state.targetLossKg) * 100).toFixed(1) : null
+      avgPct: avgLost !== null && state.targetLossKg > 0 ? +((avgLost / state.targetLossKg) * 100).toFixed(1) : null,
+      steps: validSteps,
+      avgSteps
     };
   });
 }
@@ -703,19 +715,44 @@ function renderProgressChart(container) {
   const u1 = state.users.p1;
   const u2 = state.users.p2;
   const isPct = chartMode === 'percent';
-  const targetMax = isPct ? 100 : state.targetLossKg;
+  const isSteps = chartMode === 'steps';
+  const targetMax = isSteps
+    ? Math.max(u1.stepGoal || 8000, u2.stepGoal || 8000)
+    : (isPct ? 100 : state.targetLossKg);
+
+  const rawOf = (pt) => isSteps ? pt.steps : (isPct ? pt.rawPct : pt.rawLost);
+  const avgOf = (pt) => isSteps ? pt.avgSteps : (isPct ? pt.avgPct : pt.avgLost);
 
   let minVal = 0, maxVal = targetMax;
   [...s1, ...s2].forEach(pt => {
-    const a = isPct ? pt.rawPct : pt.rawLost;
-    const b = isPct ? pt.avgPct : pt.avgLost;
+    const a = rawOf(pt);
+    const b = avgOf(pt);
     if (a !== null) { minVal = Math.min(minVal, a); maxVal = Math.max(maxVal, a); }
     if (b !== null) { minVal = Math.min(minVal, b); maxVal = Math.max(maxVal, b); }
   });
-  const pad = isPct ? 10 : 0.4;
-  minVal = Math.floor((minVal - (minVal < 0 ? pad : 0)) * (isPct ? 0.1 : 2)) / (isPct ? 0.1 : 2);
-  maxVal = Math.ceil((maxVal + pad) * (isPct ? 0.1 : 2)) / (isPct ? 0.1 : 2);
-  if (maxVal <= minVal) maxVal = minVal + (isPct ? 100 : 5);
+  if (isSteps) {
+    minVal = 0;
+    maxVal = Math.ceil((maxVal + 1000) / 2000) * 2000;
+    if (maxVal < 4000) maxVal = 10000;
+  } else {
+    const pad = isPct ? 10 : 0.4;
+    minVal = Math.floor((minVal - (minVal < 0 ? pad : 0)) * (isPct ? 0.1 : 2)) / (isPct ? 0.1 : 2);
+    maxVal = Math.ceil((maxVal + pad) * (isPct ? 0.1 : 2)) / (isPct ? 0.1 : 2);
+    if (maxVal <= minVal) maxVal = minVal + (isPct ? 100 : 5);
+  }
+
+  const fmtTick = (v) => {
+    if (isSteps) return v === 0 ? '0' : `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k`;
+    return isPct ? `${Math.round(v)}%` : `${v.toFixed(1)}`;
+  };
+  const fmtStepsVal = (v) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`;
+  const fmtPoint = (pt) => {
+    if (isSteps) {
+      const v = pt.steps ?? pt.avgSteps;
+      return v !== null ? fmtStepsVal(v) : '—';
+    }
+    return pt.avgLost !== null ? (isPct ? `${pt.avgPct}%` : `-${pt.avgLost}`) : '—';
+  };
 
   const W = 640, H = 128, padL = 38, padR = 10, padT = 10, padB = 22;
   const plotW = W - padL - padR, plotH = H - padT - padB;
@@ -727,7 +764,7 @@ function renderProgressChart(container) {
     const v = minVal + ((maxVal - minVal) / 2) * i;
     const y = yOf(v);
     grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(229,193,153,0.10)" stroke-width="1" />
-      <text x="${padL - 6}" y="${y + 3}" text-anchor="end" fill="#9D8F84" font-size="10">${isPct ? `${Math.round(v)}%` : `${v.toFixed(1)}`}</text>`;
+      <text x="${padL - 6}" y="${y + 3}" text-anchor="end" fill="#9D8F84" font-size="10">${fmtTick(v)}</text>`;
   }
   let xTicks = '';
   for (let w = 0; w <= 9; w += 3) {
@@ -735,24 +772,33 @@ function renderProgressChart(container) {
     xTicks += `<text x="${xOf(i)}" y="${H - 6}" text-anchor="${w === 0 ? 'start' : w === 9 ? 'end' : 'middle'}" fill="#9D8F84" font-size="10">${w === 0 ? 'Start' : `W${w}`}</text>`;
   }
   const pathOf = (s) => s.reduce((d, p) => {
-    const v = isPct ? p.avgPct : p.avgLost;
+    const v = avgOf(p);
     return v === null ? d : `${d}${d ? 'L' : 'M'} ${xOf(p.idx).toFixed(1)} ${yOf(v).toFixed(1)} `;
   }, '');
   const dotsOf = (s, color) => s.map(p => {
-    const v = isPct ? p.rawPct : p.rawLost;
+    const v = rawOf(p);
     if (v === null) return '';
     return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 4.2 : 2.3}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1" />`;
   }).join('');
 
   const p1Path = pathOf(s1), p2Path = pathOf(s2);
-  const infoIdx = hoverDayIdx !== null ? hoverDayIdx : Math.max(getLastLoggedDayIdx('p1'), getLastLoggedDayIdx('p2'), 0);
+  const lastStepIdx = Math.max(
+    ...s1.filter(p => p.steps !== null).map(p => p.idx),
+    ...s2.filter(p => p.steps !== null).map(p => p.idx),
+    0
+  );
+  const infoIdx = hoverDayIdx !== null
+    ? hoverDayIdx
+    : (isSteps ? lastStepIdx : Math.max(getLastLoggedDayIdx('p1'), getLastLoggedDayIdx('p2'), 0));
   const d1 = s1[infoIdx], d2 = s2[infoIdx];
+  const targetY0 = isSteps ? yOf(targetMax) : yOf(0);
+  const targetY1 = yOf(targetMax);
 
   container.innerHTML = `
     <div class="chart-scroll">
       <svg id="progress-svg" class="chart-svg" style="min-width:260px;" viewBox="0 0 ${W} ${H}" role="img" aria-label="Shared 9-week progress line graph">
         ${grid}${xTicks}
-        <path d="M ${xOf(0)} ${yOf(0)} L ${xOf(TOTAL_DAYS - 1)} ${yOf(targetMax)}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
+        <path d="M ${xOf(0)} ${targetY0} L ${xOf(TOTAL_DAYS - 1)} ${targetY1}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
         ${hoverDayIdx !== null ? `<line x1="${xOf(hoverDayIdx)}" y1="${padT}" x2="${xOf(hoverDayIdx)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.3)" stroke-width="1" stroke-dasharray="2 3" />` : ''}
         ${p1Path ? `<path d="${p1Path}" fill="none" stroke="${escapeHtml(u1.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
         ${p2Path ? `<path d="${p2Path}" fill="none" stroke="${escapeHtml(u2.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
@@ -766,12 +812,12 @@ function renderProgressChart(container) {
         <span class="row-wrap" style="gap:4px;">
           <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u1.color)};"></span>
           <span>${escapeHtml(u1.name)}</span>
-          <strong>${d1.avgLost !== null ? (isPct ? `${d1.avgPct}%` : `-${d1.avgLost}`) : '—'}</strong>
+          <strong>${fmtPoint(d1)}</strong>
         </span>
         <span class="row-wrap" style="gap:4px;">
           <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u2.color)};"></span>
           <span>${escapeHtml(u2.name)}</span>
-          <strong>${d2.avgLost !== null ? (isPct ? `${d2.avgPct}%` : `-${d2.avgLost}`) : '—'}</strong>
+          <strong>${fmtPoint(d2)}</strong>
         </span>
       </div>
     </div>
@@ -924,6 +970,7 @@ function renderDashboard(root) {
           <div class="segmented">
             <button class="seg-btn ${chartMode === 'percent' ? 'active' : ''}" data-chart-mode="percent">%</button>
             <button class="seg-btn ${chartMode === 'kg' ? 'active' : ''}" data-chart-mode="kg">kg</button>
+            <button class="seg-btn ${chartMode === 'steps' ? 'active' : ''}" data-chart-mode="steps">Steps</button>
           </div>
         </div>
         <div id="chart-mount"></div>
