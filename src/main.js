@@ -1116,24 +1116,65 @@ function renderSettings(root) {
         <div class="row-wrap">
           <code class="code-box" style="flex:1;">${escapeHtml(EDGE_FUNCTION_URL)}</code>
           <button id="btn-copy-webhook" class="btn">Copy URL</button>
+          ${challengeCode ? '<button id="btn-copy-code" class="btn">Copy Code</button>' : ''}
         </div>
       </div>
 
-      <div class="stack-sm">
-        <span class="sub">Example JSON Body (set <code>"player": "p1"</code> or <code>"p2"</code>)</span>
-        <pre class="code-box">${escapeHtml(samplePayload)}</pre>
-      </div>
+      <!-- Step-by-step Apple Health (iPhone) Guide -->
+      <details class="guide-box" open>
+        <summary>
+          <span>Apple Health (iPhone) — 2-Min Shortcuts Setup</span>
+          <span class="badge">Free · Built-in</span>
+        </summary>
+        <div class="guide-body">
+          <ol class="step-list">
+            <li>
+              <span class="step-num">1</span>
+              <span>Open Apple's built-in <strong>Shortcuts</strong> app → tap the <strong>Automation</strong> tab at the bottom → tap <strong>+</strong> → <strong>Time of Day</strong> (e.g. <span class="inline-code">21:00</span>, Daily, <strong>Run Immediately</strong>) → <strong>New Blank Automation</strong>.</span>
+            </li>
+            <li>
+              <span class="step-num">2</span>
+              <span>Add action <strong>Find Health Samples</strong> → Type: <strong>Steps</strong> → Start Date: <strong>is today</strong>. Then add <strong>Calculate Statistics</strong> → Operation: <strong>Sum</strong> (of the Health Samples).</span>
+            </li>
+            <li>
+              <span class="step-num">3</span>
+              <span>Add action <strong>Find Health Samples</strong> → Type: <strong>Weight</strong> → Sort by: <strong>Start Date</strong> → Order: <strong>Latest First</strong> → Limit: <strong>1</strong>.</span>
+            </li>
+            <li>
+              <span class="step-num">4</span>
+              <span>Add action <strong>Get Contents of URL</strong> → paste the <strong>Webhook URL</strong> above → tap the arrow to expand → set Method to <strong>POST</strong> → Request Body: <strong>JSON</strong>.</span>
+            </li>
+            <li>
+              <span class="step-num">5</span>
+              <span>Add 5 JSON fields:
+                <div class="row-wrap" style="margin-top:6px;gap:6px;">
+                  <span class="inline-code">code</span> = <span class="inline-code">${escapeHtml(challengeCode || 'YOUR_SHARED_CODE')}</span>
+                  <span class="inline-code">player</span> = <span class="inline-code">${escapeHtml(state.activeUserId)}</span> (${escapeHtml(state.users[state.activeUserId].name)})
+                  <span class="inline-code">steps</span> = <em>Sum</em> (Number)
+                  <span class="inline-code">weight</span> = <em>Health Samples</em> (Number)
+                  <span class="inline-code">source</span> = <span class="inline-code">apple_health</span>
+                </div>
+              </span>
+            </li>
+            <li>
+              <span class="step-num">6</span>
+              <span>Tap <strong>▶ Play</strong> once to test &amp; allow Health access when iOS prompts you. Done — it now syncs automatically every evening!</span>
+            </li>
+          </ol>
+        </div>
+      </details>
 
-      <div class="grid-2" style="font-size:12px;">
-        <div class="stat-box">
-          <strong>iPhone (Apple Health)</strong>
-          <p class="sub" style="margin-top:4px;">In the built-in <strong>Shortcuts</strong> app → Automation → Time of Day (e.g., 21:00) → Find Health Samples (Steps &amp; Weight) → Get Contents of URL (POST JSON to the webhook URL above).</p>
+      <!-- Collapsible Android / Advanced Guide -->
+      <details class="guide-box">
+        <summary>
+          <span>Android (Google Health) &amp; JSON Payload</span>
+          <span class="badge">Tasker / CSV</span>
+        </summary>
+        <div class="guide-body">
+          <p class="sub" style="margin-top:10px;">Use <strong>Tasker</strong> (with a Health Connect plugin) or <strong>HTTP Shortcuts</strong> to POST JSON to the Webhook URL above, or upload a CSV/JSON export below anytime.</p>
+          <pre class="code-box">${escapeHtml(samplePayload)}</pre>
         </div>
-        <div class="stat-box">
-          <strong>Android (Google Health)</strong>
-          <p class="sub" style="margin-top:4px;">Use <strong>HTTP Shortcuts</strong> / <strong>Tasker</strong> (or a daily export) to POST steps &amp; weight JSON to the same webhook URL. Or upload CSV/JSON below anytime.</p>
-        </div>
-      </div>
+      </details>
 
       <div class="row-wrap">
         <button id="btn-test-webhook" class="btn" ${challengeCode ? '' : 'disabled style="opacity:0.5;"'}>Send Test Sync to Webhook</button>
@@ -1247,6 +1288,8 @@ function renderSettings(root) {
   };
 
   root.querySelector('#btn-copy-webhook').onclick = () => { navigator.clipboard?.writeText(EDGE_FUNCTION_URL); showToast('Webhook URL copied!'); };
+  const copyCodeBtn = root.querySelector('#btn-copy-code');
+  if (copyCodeBtn) copyCodeBtn.onclick = () => { navigator.clipboard?.writeText(challengeCode); showToast('Shared code copied!'); };
   root.querySelector('#btn-test-webhook').onclick = async () => {
     if (!challengeCode) return;
     try {
