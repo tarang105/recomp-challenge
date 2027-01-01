@@ -234,12 +234,57 @@ async function connectCloud(code, { createIfMissing = false } = {}) {
     subscribeRealtime(client, normalized);
     setSyncStatus('live', 'Live');
     renderAll();
+    autoSyncGoogleHealth();
     return true;
   } catch (err) {
     console.error('Supabase connect error:', err);
     setSyncStatus('error', 'Offline');
     showToast('Could not connect — using local copy');
     return false;
+  }
+}
+
+const GH_AUTOSYNC_KEY = 'recomp_gh_last_autosync_v1';
+const GH_AUTOSYNC_COOLDOWN_MS = 15 * 60 * 1000;
+let ghAutoSyncRunning = false;
+
+async function autoSyncGoogleHealth() {
+  if (!challengeCode || ghAutoSyncRunning) return;
+  const last = Number(localStorage.getItem(GH_AUTOSYNC_KEY) || 0);
+  if (Date.now() - last < GH_AUTOSYNC_COOLDOWN_MS) return;
+
+  ghAutoSyncRunning = true;
+  localStorage.setItem(GH_AUTOSYNC_KEY, String(Date.now()));
+  try {
+    let anyUpdated = false;
+    await Promise.all(['p1', 'p2'].map(async (player) => {
+      try {
+        const statusRes = await fetch(
+          `${GOOGLE_HEALTH_SYNC_URL}?action=status&code=${encodeURIComponent(challengeCode)}&player=${encodeURIComponent(player)}`
+        );
+        if (!statusRes.ok) return;
+        const status = await statusRes.json();
+        if (!status.configured || !status.connected) return;
+
+        const syncRes = await fetch(GOOGLE_HEALTH_SYNC_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: challengeCode, player, days: 3 })
+        });
+        if (!syncRes.ok) return;
+        const data = await syncRes.json();
+        if (data.updatedCount > 0) anyUpdated = true;
+      } catch {
+        // Ignore silent background sync errors
+      }
+    }));
+
+    if (anyUpdated) {
+      await pullCloudData();
+      renderAll();
+    }
+  } finally {
+    ghAutoSyncRunning = false;
   }
 }
 
@@ -1480,6 +1525,11 @@ else if (_ghResult === 'error') showToast('Google Health connection failed — t
 if (challengeCode) {
   connectCloud(challengeCode, { createIfMissing: false });
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && challengeCode) {
+    autoSyncGoogleHealth();
+  }
+});
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
