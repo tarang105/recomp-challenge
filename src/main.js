@@ -1547,3 +1547,8 @@ renderAll();
 if (challengeCode) {
   connectCloud(challengeCode, { createIfMissing: false });
 }
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  });
+}
