@@ -1261,140 +1261,21 @@ function renderSettings(root) {
       ` : ''}
     </section>
 
-    <!-- Google Health API (Direct OAuth Sync) -->
+    <!-- Google Health Sync -->
     <section class="card stack-md">
       <div class="row-between">
         <div>
-          <h3>Google Health API (Direct Sync)</h3>
-          <p class="sub">Read-only cloud sync for steps &amp; weight via Google OAuth 2.0. Tokens stay encrypted server-side.</p>
+          <h3>Google Health</h3>
+          <p class="sub">Direct read-only sync for steps &amp; weight (${escapeHtml(state.users[state.activeUserId].name)}).</p>
         </div>
         <span id="gh-status-badge" class="badge">Checking…</span>
       </div>
       <div class="row-wrap">
         <button id="btn-gh-connect" class="btn btn-primary" style="background:var(--crema);" ${challengeCode ? '' : 'disabled style="opacity:0.5;"'}>Connect Google Health</button>
-        <button id="btn-gh-sync" class="btn" ${challengeCode ? '' : 'disabled style="opacity:0.5;"'}>Sync Last 14 Days</button>
-      </div>
-      <div class="stack-sm">
-        <span class="sub">OAuth Redirect URI (paste into Google Cloud Console once)</span>
-        <div class="row-wrap">
-          <code class="code-box" style="flex:1;">${escapeHtml(GOOGLE_HEALTH_SYNC_URL)}?action=callback</code>
-          <button id="btn-copy-gh-redirect" class="btn">Copy URI</button>
-        </div>
+        <button id="btn-gh-sync" class="btn hidden">Sync Last 14 Days</button>
       </div>
     </section>
 
-    <!-- Automatic Health Sync (Edge Function Webhook) -->
-    <section class="card stack-md">
-      <div>
-        <h3>Automated Health Sync (Edge Function)</h3>
-        <p class="sub">Automatically push daily steps &amp; weight from <strong>Apple Health (iOS Shortcuts)</strong> or <strong>Google Health / Android</strong> via a free webhook.</p>
-      </div>
-
-      <div class="stack-sm">
-        <span class="sub">Webhook URL (POST JSON)</span>
-        <div class="row-wrap">
-          <code class="code-box" style="flex:1;">${escapeHtml(EDGE_FUNCTION_URL)}</code>
-          <button id="btn-copy-webhook" class="btn">Copy URL</button>
-          ${challengeCode ? '<button id="btn-copy-code" class="btn">Copy Code</button>' : ''}
-        </div>
-      </div>
-
-      <!-- Step-by-step Apple Health (iPhone) Guide -->
-      <details class="guide-box" open>
-        <summary>
-          <span>Apple Health (iPhone) — 2-Min Shortcuts Setup</span>
-          <span class="badge">Free · Built-in</span>
-        </summary>
-        <div class="guide-body">
-          <ol class="step-list">
-            <li>
-              <span class="step-num">1</span>
-              <span>Open Apple's built-in <strong>Shortcuts</strong> app → tap the <strong>Automation</strong> tab at the bottom → tap <strong>+</strong> → <strong>Time of Day</strong> (e.g. <span class="inline-code">21:00</span>, Daily, <strong>Run Immediately</strong>) → <strong>New Blank Automation</strong>.</span>
-            </li>
-            <li>
-              <span class="step-num">2</span>
-              <span>Add action <strong>Find Health Samples</strong> → Type: <strong>Steps</strong> → Start Date: <strong>is today</strong>. Then add <strong>Calculate Statistics</strong> → Operation: <strong>Sum</strong> (of the Health Samples).</span>
-            </li>
-            <li>
-              <span class="step-num">3</span>
-              <span>Add action <strong>Find Health Samples</strong> → Type: <strong>Weight</strong> → Sort by: <strong>Start Date</strong> → Order: <strong>Latest First</strong> → Limit: <strong>1</strong>.</span>
-            </li>
-            <li>
-              <span class="step-num">4</span>
-              <span>Add action <strong>Get Contents of URL</strong> → paste the <strong>Webhook URL</strong> above → tap the arrow to expand → set Method to <strong>POST</strong> → Request Body: <strong>JSON</strong>.</span>
-            </li>
-            <li>
-              <span class="step-num">5</span>
-              <span>Add 5 JSON fields:
-                <div class="row-wrap" style="margin-top:6px;gap:6px;">
-                  <span class="inline-code">code</span> = <span class="inline-code">${escapeHtml(challengeCode || 'YOUR_SHARED_CODE')}</span>
-                  <span class="inline-code">player</span> = <span class="inline-code">${escapeHtml(state.activeUserId)}</span> (${escapeHtml(state.users[state.activeUserId].name)})
-                  <span class="inline-code">steps</span> = <em>Sum</em> (Number)
-                  <span class="inline-code">weight</span> = <em>Health Samples</em> (Number)
-                  <span class="inline-code">source</span> = <span class="inline-code">apple_health</span>
-                </div>
-              </span>
-            </li>
-            <li>
-              <span class="step-num">6</span>
-              <span>Tap <strong>▶ Play</strong> once to test &amp; allow Health access when iOS prompts you. Done — it now syncs automatically every evening!</span>
-            </li>
-          </ol>
-        </div>
-      </details>
-
-      <!-- Collapsible Android / Advanced Guide -->
-      <details class="guide-box">
-        <summary>
-          <span>Android (Google Health) &amp; JSON Payload</span>
-          <span class="badge">Tasker / CSV</span>
-        </summary>
-        <div class="guide-body">
-          <p class="sub" style="margin-top:10px;">Use <strong>Tasker</strong> (with a Health Connect plugin) or <strong>HTTP Shortcuts</strong> to POST JSON to the Webhook URL above, or upload a CSV/JSON export below anytime.</p>
-          <pre class="code-box">${escapeHtml(samplePayload)}</pre>
-        </div>
-      </details>
-
-      <div class="row-wrap">
-        <button id="btn-test-webhook" class="btn" ${challengeCode ? '' : 'disabled style="opacity:0.5;"'}>Send Test Sync to Webhook</button>
-        ${!challengeCode ? '<span class="sub">Connect a shared code above first to test.</span>' : ''}
-      </div>
-    </section>
-
-    <!-- Manual Health File Import -->
-    <section class="card stack-md">
-      <div>
-        <h3>Import Health Export File</h3>
-        <p class="sub">Supports <strong>Google Health Connect / Google Fit CSV &amp; JSON</strong> and <strong>Apple Health export.xml</strong> (parsed privately in your browser).</p>
-      </div>
-      <div class="row-wrap" style="align-items:flex-end;">
-        <label class="field" style="min-width:160px;">
-          <span>Import into profile</span>
-          <select id="health-target-user" class="select">
-            <option value="p1" ${state.activeUserId === 'p1' ? 'selected' : ''}>${escapeHtml(u1.name)}</option>
-            <option value="p2" ${state.activeUserId === 'p2' ? 'selected' : ''}>${escapeHtml(u2.name)}</option>
-          </select>
-        </label>
-        <label class="btn btn-primary" style="background:${escapeHtml(state.users[state.activeUserId].color)};">
-          Upload CSV / JSON / XML
-          <input id="health-file-input" type="file" accept=".csv,.json,.xml" class="hidden" />
-        </label>
-        <button id="health-demo-btn" class="btn">Try Sample CSV</button>
-      </div>
-
-      ${healthPreview ? `
-        <div class="stat-box stack-sm">
-          <div class="row-between">
-            <strong>${escapeHtml(healthPreview.filename)} · ${escapeHtml(healthPreview.formatLabel)}</strong>
-            <span class="badge">${healthPreview.weightDays} weights · ${healthPreview.stepDays} steps · ${healthPreview.workoutDays} workouts</span>
-          </div>
-          <div class="row-wrap">
-            <button id="health-apply-btn" class="btn btn-primary" style="background:#E5C199;">Apply to Profile &amp; Sync</button>
-            <button id="health-cancel-btn" class="btn">Cancel</button>
-          </div>
-        </div>
-      ` : ''}
-    </section>
 
     <!-- Challenge Setup -->
     <section class="card stack-md">
@@ -1467,30 +1348,26 @@ function renderSettings(root) {
     showToast('Disconnected (local mode)');
   };
 
-  root.querySelector('#btn-copy-webhook').onclick = () => { navigator.clipboard?.writeText(EDGE_FUNCTION_URL); showToast('Webhook URL copied!'); };
-  const copyCodeBtn = root.querySelector('#btn-copy-code');
-  if (copyCodeBtn) copyCodeBtn.onclick = () => { navigator.clipboard?.writeText(challengeCode); showToast('Shared code copied!'); };
-
   // Google Health API (Direct OAuth Sync) handlers
-  const copyGhRedirect = root.querySelector('#btn-copy-gh-redirect');
-  if (copyGhRedirect) copyGhRedirect.onclick = () => {
-    navigator.clipboard?.writeText(`${GOOGLE_HEALTH_SYNC_URL}?action=callback`);
-    showToast('Redirect URI copied!');
-  };
   const ghBadge = root.querySelector('#gh-status-badge');
+  const ghConnectBtn = root.querySelector('#btn-gh-connect');
+  const ghSyncBtn = root.querySelector('#btn-gh-sync');
   if (ghBadge && challengeCode) {
     fetch(`${GOOGLE_HEALTH_SYNC_URL}?action=status&code=${encodeURIComponent(challengeCode)}&player=${encodeURIComponent(state.activeUserId)}`)
       .then(r => r.json())
       .then(s => {
         if (!s.configured) ghBadge.textContent = 'Needs OAuth Keys';
-        else if (s.connected) ghBadge.textContent = '● Connected';
-        else ghBadge.textContent = 'Ready to connect';
+        else if (s.connected) {
+          ghBadge.textContent = '● Connected';
+          if (ghSyncBtn) ghSyncBtn.classList.remove('hidden');
+        } else {
+          ghBadge.textContent = 'Ready to connect';
+        }
       })
       .catch(() => { ghBadge.textContent = 'Unavailable'; });
   } else if (ghBadge) {
     ghBadge.textContent = 'Link code first';
   }
-  const ghConnectBtn = root.querySelector('#btn-gh-connect');
   if (ghConnectBtn) ghConnectBtn.onclick = async () => {
     if (!challengeCode) return;
     try {
@@ -1502,7 +1379,6 @@ function renderSettings(root) {
       showToast(err.message || 'Configure OAuth Client ID & Secret in Supabase first');
     }
   };
-  const ghSyncBtn = root.querySelector('#btn-gh-sync');
   if (ghSyncBtn) ghSyncBtn.onclick = async () => {
     if (!challengeCode) return;
     try {
@@ -1522,29 +1398,6 @@ function renderSettings(root) {
       ghSyncBtn.textContent = 'Sync Last 14 Days';
     }
   };
-  root.querySelector('#btn-test-webhook').onclick = async () => {
-    if (!challengeCode) return;
-    try {
-      const res = await fetch(EDGE_FUNCTION_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: challengeCode,
-          player: state.activeUserId,
-          date: todayStr(),
-          steps: 9123,
-          source: 'test_webhook'
-        })
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Webhook error');
-      await pullCloudData();
-      renderAll();
-      showToast('Test webhook synced 9,123 steps!');
-    } catch (e) {
-      showToast(e.message || 'Webhook test failed');
-    }
-  };
 
   // Config & profiles
   root.querySelector('#cfg-start').onchange = (e) => { if (e.target.value) { state.startDate = e.target.value; saveLocalState(); pushChallengeConfig(); renderChrome(); showToast('Updated start date'); } };
@@ -1560,48 +1413,6 @@ function renderSettings(root) {
     renderChrome();
     showToast(`Saved ${state.users[id].name}`);
   });
-
-  // Health file import
-  root.querySelector('#health-file-input').onchange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try { healthPreview = parseHealthFile(file.name, String(reader.result || '')); renderSettings(root); }
-      catch (err) { showToast(err.message || 'Could not parse file'); }
-    };
-    reader.readAsText(file);
-  };
-  root.querySelector('#health-demo-btn').onclick = () => {
-    const csv = [
-      'Date,Step count,Weight (kg),Activity',
-      `${addDays(todayStr(), -2)},9412,82.9,Strength A`,
-      `${addDays(todayStr(), -1)},11050,82.6,Run`,
-      `${todayStr()},8840,82.5,Strength B`
-    ].join('\n');
-    healthPreview = parseHealthFile('google-health-sample.csv', csv);
-    renderSettings(root);
-  };
-  const applyBtn = root.querySelector('#health-apply-btn');
-  if (applyBtn) applyBtn.onclick = async () => {
-    const target = root.querySelector('#health-target-user').value;
-    const u = state.users[target];
-    const touched = [];
-    Object.entries(healthPreview.byDate).forEach(([d, rec]) => {
-      const log = ensureLog(target, d);
-      if (rec.weight !== undefined) log.weight = rec.weight;
-      if (rec.steps !== undefined) { log.stepCount = rec.steps; if (rec.steps >= (u.stepGoal || 8000)) log.habits.steps = true; }
-      if (rec.workout) { log.habits.workout = true; if (!log.habits.workoutTag) log.habits.workoutTag = rec.workout; }
-      touched.push(d);
-    });
-    healthPreview = null;
-    saveLocalState();
-    for (const d of touched) await pushDailyLog(target, d);
-    showToast(`Imported ${touched.length} day(s) for ${u.name}`);
-    renderSettings(root);
-  };
-  const cancelBtn = root.querySelector('#health-cancel-btn');
-  if (cancelBtn) cancelBtn.onclick = () => { healthPreview = null; renderSettings(root); };
 
   // Backup
   root.querySelector('#btn-export').onclick = () => {
