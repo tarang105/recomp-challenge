@@ -939,11 +939,11 @@ function renderCheckin(root) {
         <button id="prev-day" class="btn btn-icon" aria-label="Previous day">‹</button>
         <div>
           <div class="row-wrap" style="gap:6px;">
-            <strong>${formatNiceDate(selectedDate)}</strong>
+            <strong style="letter-spacing:0.02em;">${formatNiceDate(selectedDate)}</strong>
             ${selectedDate === todayStr() ? '<span class="badge">Today</span>' : ''}
           </div>
           <div class="row-wrap" style="gap:8px;margin-top:3px;">
-            <span class="sub">${dayNum >= 1 && dayNum <= TOTAL_DAYS ? `Day ${dayNum} of ${TOTAL_DAYS}` : 'Outside 9-week window'}</span>
+            <span class="sub" style="text-transform:uppercase;letter-spacing:0.08em;font-size:10.5px;">${dayNum >= 1 && dayNum <= TOTAL_DAYS ? `D${dayNum}/${TOTAL_DAYS}` : 'Outside 9W'}</span>
             <input id="date-picker" type="date" value="${selectedDate}" class="input" style="width:auto;padding:3px 7px;font-size:11px;" />
           </div>
         </div>
@@ -951,13 +951,13 @@ function renderCheckin(root) {
       </div>
       <div class="row-wrap" style="gap:10px;">
         <div style="text-align:right;">
-          <p class="sub">${escapeHtml(u.name)}'s Goals</p>
-          <strong class="tabular-nums">${done} / ${HABITS.length} done</strong>
+          <p class="stat-label">${escapeHtml(u.name)}</p>
+          <strong class="dot-font tabular-nums" style="font-size:18px;color:#FFFDFB;">${done}/${HABITS.length}</strong>
         </div>
         <svg width="56" height="56" viewBox="0 0 60 60">
-          <circle cx="30" cy="30" r="24" fill="none" stroke="var(--bg)" stroke-width="5" />
-          <circle class="progress-ring-circle" cx="30" cy="30" r="24" fill="none" stroke="${escapeHtml(u.color)}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" />
-          <text x="30" y="34" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="650">${Math.round((done / HABITS.length) * 100)}%</text>
+          <circle cx="30" cy="30" r="24" fill="none" stroke="rgba(229,193,153,0.14)" stroke-width="4.5" />
+          <circle class="progress-ring-circle" cx="30" cy="30" r="24" fill="none" stroke="${escapeHtml(u.color)}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" />
+          <text x="30" y="34" text-anchor="middle" fill="#FFFDFB" font-family="Doto, monospace" font-size="13" font-weight="700">${Math.round((done / HABITS.length) * 100)}%</text>
         </svg>
       </div>
     </section>
@@ -1097,16 +1097,19 @@ function renderPlan(root) {
   const u1 = state.users.p1, u2 = state.users.p2, today = todayStr();
   root.innerHTML = `
     <div class="row-between">
-      <div><h2 style="margin:0;font-size:16px;">9-Week Plan</h2><p class="sub">Tap any day tile to jump to that day's check-in.</p></div>
-      <div class="row-wrap" style="font-size:12px;color:var(--muted);">
-        <span class="row-wrap" style="gap:5px;"><span class="dot filled" style="background:${escapeHtml(u1.color)};"></span>${escapeHtml(u1.name)}</span>
-        <span class="row-wrap" style="gap:5px;"><span class="dot filled" style="background:${escapeHtml(u2.color)};"></span>${escapeHtml(u2.name)}</span>
+      <div>
+        <h2 class="dot-font" style="margin:0;font-size:20px;color:#FFFDFB;">9-WEEK PLAN</h2>
+        <p class="sub">Tap any day tile to jump to check-in.</p>
+      </div>
+      <div class="row-wrap" style="font-size:11.5px;color:var(--muted);">
+        <span class="badge"><span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u1.color)};"></span>${escapeHtml(u1.name)}</span>
+        <span class="badge"><span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u2.color)};"></span>${escapeHtml(u2.name)}</span>
       </div>
     </div>
     ${PHASES.map(phase => `
       <div class="stack-sm">
-        <div style="padding:2px 2px 0;">
-          <strong style="font-size:13.5px;">${phase.title}</strong>
+        <div style="padding:6px 2px 0;">
+          <strong style="font-size:11.5px;text-transform:uppercase;letter-spacing:0.12em;color:var(--crema);">${phase.title}</strong>
           <p class="sub">${phase.subtitle}</p>
         </div>
         ${phase.weeks.map(weekNum => {
@@ -1118,17 +1121,20 @@ function renderPlan(root) {
           return `
             <div class="week-card">
               <button class="week-head" data-toggle-week="${weekNum}">
-                <div>
-                  <div class="row-wrap" style="gap:8px;"><strong>Week ${weekNum}</strong><span class="sub">${formatShortDate(days[0])} – ${formatShortDate(days[6])}</span></div>
-                  <p class="sub tabular-nums">${escapeHtml(u1.name)}: ${p1d}/7 · ${escapeHtml(u2.name)}: ${p2d}/7 · Both: ${both}/7</p>
+                <div class="row-wrap" style="gap:12px;">
+                  <span class="dot-font" style="font-size:22px;color:#FFFDFB;min-width:34px;">W${weekNum}</span>
+                  <div>
+                    <div class="row-wrap" style="gap:8px;"><span class="sub" style="color:var(--text);font-weight:600;">${formatShortDate(days[0])} – ${formatShortDate(days[6])}</span></div>
+                    <p class="sub tabular-nums" style="font-size:11px;">${escapeHtml(u1.name)} ${p1d}/7 · ${escapeHtml(u2.name)} ${p2d}/7 · Both ${both}/7</p>
+                  </div>
                 </div>
-                <span style="color:var(--muted);font-size:16px;">${isOpen ? '▴' : '▾'}</span>
+                <span style="color:var(--crema);font-size:14px;">${isOpen ? '▴' : '▾'}</span>
               </button>
               ${isOpen ? `<div class="week-grid">${days.map(d => {
                 const d1 = isDayComplete('p1', d), d2 = isDayComplete('p2', d);
                 return `<button class="day-tile ${d === today ? 'today' : ''}" data-jump-date="${d}">
-                  <span style="font-size:11px;color:var(--muted);">${parseDateStr(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
-                  <strong class="tabular-nums" style="font-size:12px;">${parseDateStr(d).getDate()}</strong>
+                  <span style="font-size:10px;text-transform:uppercase;color:var(--muted);">${parseDateStr(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
+                  <strong class="dot-font tabular-nums" style="font-size:14px;color:#FFFDFB;">${parseDateStr(d).getDate()}</strong>
                   <div class="duo-dots">
                     <span class="dot ${d1 ? 'filled' : ''}" style="${d1 ? `background:${escapeHtml(u1.color)};` : ''}"></span>
                     <span class="dot ${d2 ? 'filled' : ''}" style="${d2 ? `background:${escapeHtml(u2.color)};` : ''}"></span>
