@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 export const SUPABASE_URL = 'https://sfaxuuqryjihsijfxmdf.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable__N_UwBNR1Tu0622Kd-FJUw_pcGJ5yUS';
 export const EDGE_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/health-sync`;
+export const GOOGLE_HEALTH_SYNC_URL = `${SUPABASE_URL}/functions/v1/google-health-sync`;
 
 let currentClient = null;
 let currentCode = null;

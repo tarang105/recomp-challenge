@@ -1,4 +1,4 @@
-import { getSupabase, EDGE_FUNCTION_URL } from './supabaseClient.js';
+import { getSupabase, EDGE_FUNCTION_URL, GOOGLE_HEALTH_SYNC_URL } from './supabaseClient.js';
 
 const STORAGE_KEY = 'recomp_duo_v2';
 const CODE_KEY = 'recomp_duo_code_v2';
@@ -1239,6 +1239,28 @@ function renderSettings(root) {
       ` : ''}
     </section>
 
+    <!-- Google Health API (Direct OAuth Sync) -->
+    <section class="card stack-md">
+      <div class="row-between">
+        <div>
+          <h3>Google Health API (Direct Sync)</h3>
+          <p class="sub">Read-only cloud sync for steps &amp; weight via Google OAuth 2.0. Tokens stay encrypted server-side.</p>
+        </div>
+        <span id="gh-status-badge" class="badge">Checking…</span>
+      </div>
+      <div class="row-wrap">
+        <button id="btn-gh-connect" class="btn btn-primary" style="background:var(--crema);" ${challengeCode ? '' : 'disabled style="opacity:0.5;"'}>Connect Google Health</button>
+        <button id="btn-gh-sync" class="btn" ${challengeCode ? '' : 'disabled style="opacity:0.5;"'}>Sync Last 14 Days</button>
+      </div>
+      <div class="stack-sm">
+        <span class="sub">OAuth Redirect URI (paste into Google Cloud Console once)</span>
+        <div class="row-wrap">
+          <code class="code-box" style="flex:1;">${escapeHtml(GOOGLE_HEALTH_SYNC_URL)}?action=callback</code>
+          <button id="btn-copy-gh-redirect" class="btn">Copy URI</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Automatic Health Sync (Edge Function Webhook) -->
     <section class="card stack-md">
       <div>
@@ -1426,6 +1448,58 @@ function renderSettings(root) {
   root.querySelector('#btn-copy-webhook').onclick = () => { navigator.clipboard?.writeText(EDGE_FUNCTION_URL); showToast('Webhook URL copied!'); };
   const copyCodeBtn = root.querySelector('#btn-copy-code');
   if (copyCodeBtn) copyCodeBtn.onclick = () => { navigator.clipboard?.writeText(challengeCode); showToast('Shared code copied!'); };
+
+  // Google Health API (Direct OAuth Sync) handlers
+  const copyGhRedirect = root.querySelector('#btn-copy-gh-redirect');
+  if (copyGhRedirect) copyGhRedirect.onclick = () => {
+    navigator.clipboard?.writeText(`${GOOGLE_HEALTH_SYNC_URL}?action=callback`);
+    showToast('Redirect URI copied!');
+  };
+  const ghBadge = root.querySelector('#gh-status-badge');
+  if (ghBadge && challengeCode) {
+    fetch(`${GOOGLE_HEALTH_SYNC_URL}?action=status&code=${encodeURIComponent(challengeCode)}&player=${encodeURIComponent(state.activeUserId)}`)
+      .then(r => r.json())
+      .then(s => {
+        if (!s.configured) ghBadge.textContent = 'Needs OAuth Keys';
+        else if (s.connected) ghBadge.textContent = '● Connected';
+        else ghBadge.textContent = 'Ready to connect';
+      })
+      .catch(() => { ghBadge.textContent = 'Unavailable'; });
+  } else if (ghBadge) {
+    ghBadge.textContent = 'Link code first';
+  }
+  const ghConnectBtn = root.querySelector('#btn-gh-connect');
+  if (ghConnectBtn) ghConnectBtn.onclick = async () => {
+    if (!challengeCode) return;
+    try {
+      const res = await fetch(`${GOOGLE_HEALTH_SYNC_URL}?action=auth-url&code=${encodeURIComponent(challengeCode)}&player=${encodeURIComponent(state.activeUserId)}`);
+      const data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error || 'OAuth not configured yet.');
+      window.location.href = data.url;
+    } catch (err) {
+      showToast(err.message || 'Configure OAuth Client ID & Secret in Supabase first');
+    }
+  };
+  const ghSyncBtn = root.querySelector('#btn-gh-sync');
+  if (ghSyncBtn) ghSyncBtn.onclick = async () => {
+    if (!challengeCode) return;
+    try {
+      ghSyncBtn.textContent = 'Syncing…';
+      const res = await fetch(GOOGLE_HEALTH_SYNC_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: challengeCode, player: state.activeUserId, days: 14 })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Sync failed.');
+      await pullCloudData();
+      renderAll();
+      showToast(`Synced ${data.updatedCount || 0} day(s) from Google Health!`);
+    } catch (err) {
+      showToast(err.message || 'Google Health sync failed');
+      ghSyncBtn.textContent = 'Sync Last 14 Days';
+    }
+  };
   root.querySelector('#btn-test-webhook').onclick = async () => {
     if (!challengeCode) return;
     try {
@@ -1567,6 +1641,9 @@ function renderAll() {
 
 // Initial render + auto-connect if code is stored or in URL
 renderAll();
+const _ghResult = new URLSearchParams(window.location.search).get('google_health');
+if (_ghResult === 'connected') showToast('Google Health connected & synced!');
+else if (_ghResult === 'error') showToast('Google Health connection failed — try again');
 if (challengeCode) {
   connectCloud(challengeCode, { createIfMissing: false });
 }
