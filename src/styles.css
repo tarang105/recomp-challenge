@@ -277,7 +277,7 @@ button { cursor: pointer; }
   overflow: hidden;
   border: 1px solid var(--border);
   background: #050404;
-  min-height: 490px;
+  min-height: 760px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -291,9 +291,9 @@ button { cursor: pointer; }
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 18%;
-  opacity: 0.92;
-  filter: contrast(1.06) saturate(1.05);
+  object-position: center 4%;
+  opacity: 0.9;
+  filter: contrast(1.05) saturate(1.04);
   pointer-events: none;
   transition: opacity 0.35s ease;
 }
@@ -303,8 +303,8 @@ button { cursor: pointer; }
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 52% 40%, rgba(168, 102, 54, 0.24) 0%, rgba(5, 4, 4, 0.15) 48%, rgba(5, 4, 4, 0.88) 100%),
-    linear-gradient(180deg, rgba(5, 4, 4, 0.55) 0%, rgba(5, 4, 4, 0.05) 36%, rgba(5, 4, 4, 0.75) 100%);
+    radial-gradient(circle at 50% 34%, rgba(168, 102, 54, 0.22) 0%, rgba(5, 4, 4, 0.14) 50%, rgba(5, 4, 4, 0.88) 100%),
+    linear-gradient(180deg, rgba(5, 4, 4, 0.45) 0%, rgba(5, 4, 4, 0.04) 26%, rgba(5, 4, 4, 0.22) 55%, rgba(5, 4, 4, 0.90) 100%);
   pointer-events: none;
 }
 
@@ -395,22 +395,22 @@ button { cursor: pointer; }
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  margin-top: 96px;
+  margin-top: 170px;
 }
 
 @media (min-width: 640px) {
   .hero-stage {
-    min-height: 540px;
+    min-height: 860px;
     padding: 24px;
   }
   .hud-mid-row {
-    margin-top: 128px;
+    margin-top: 220px;
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
   }
   .hud-mid-row > .hud-card {
-    width: 215px;
+    width: 220px;
   }
 }
 
@@ -422,11 +422,24 @@ button { cursor: pointer; }
   gap: 14px;
 }
 
+.hud-progress-card {
+  margin-top: 12px;
+  width: 100%;
+  padding: 15px 16px;
+}
+.hud-progress-card .section-head {
+  margin-bottom: 10px;
+}
+
 @media (min-width: 640px) {
   .hud-bottom-card {
-    max-width: 420px;
+    max-width: 440px;
     width: 100%;
     margin: 14px auto 0;
+  }
+  .hud-progress-card {
+    margin-top: 14px;
+    padding: 16px 18px;
   }
 }
 

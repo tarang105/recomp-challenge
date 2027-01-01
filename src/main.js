@@ -728,7 +728,7 @@ function renderDashboard(root) {
 
   const dayNum = Math.min(TOTAL_DAYS, Math.max(1, diffDays(state.startDate, todayStr()) + 1));
   const weekNum = Math.min(state.durationWeeks, Math.ceil(dayNum / 7));
-  const heroImg = activeId === 'p1' ? './images/elisa.jpg?v=3' : './images/tarang.jpg?v=3';
+  const heroImg = activeId === 'p1' ? './images/elisa.jpg?v=4' : './images/tarang.jpg?v=4';
   const goalPct = Math.max(0, Math.min(100, Math.round(activeM.pct)));
   const todayDone = countHabitsDone(activeM.todayLog);
   const todayPct = Math.round((todayDone / HABITS.length) * 100);
@@ -830,6 +830,21 @@ function renderDashboard(root) {
           <div class="hud-vert-scale">${vertTicks}</div>
         </div>
       </button>
+
+      <!-- Embedded Shared Progress Graph -->
+      <div class="hud-card hud-progress-card">
+        <div class="section-head">
+          <div>
+            <h2>Shared Progress</h2>
+            <p class="sub">7-day moving average (solid) · raw weigh-ins (dots) · target ${paceTarget} kg/wk</p>
+          </div>
+          <div class="segmented">
+            <button class="seg-btn ${chartMode === 'percent' ? 'active' : ''}" data-chart-mode="percent">% to Goal</button>
+            <button class="seg-btn ${chartMode === 'kg' ? 'active' : ''}" data-chart-mode="kg">Weight Lost (kg)</button>
+          </div>
+        </div>
+        <div id="chart-mount"></div>
+      </div>
     </section>
 
     ${!challengeCode ? `
@@ -856,20 +871,6 @@ function renderDashboard(root) {
         <span class="badge">Duo Sync ✓</span>
       </div>
     ` : ''}
-
-    <section class="card">
-      <div class="section-head">
-        <div>
-          <h2>Shared Progress</h2>
-          <p class="sub">7-day moving average (solid) · raw weigh-ins (dots) · target ${paceTarget} kg/wk (dashed)</p>
-        </div>
-        <div class="segmented">
-          <button class="seg-btn ${chartMode === 'percent' ? 'active' : ''}" data-chart-mode="percent">% to Goal</button>
-          <button class="seg-btn ${chartMode === 'kg' ? 'active' : ''}" data-chart-mode="kg">Weight Lost (kg)</button>
-        </div>
-      </div>
-      <div id="chart-mount"></div>
-    </section>
 
     <section class="grid-2">
       ${[['p1', u1, m1], ['p2', u2, m2]].map(([, u, m]) => {
