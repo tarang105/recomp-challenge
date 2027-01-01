@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>9-Week Recomp Challenge — Duo Tracker</title>
+  <meta name="theme-color" content="#A47764" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <!-- Sticky Top Header -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h4l3-7 4 14 3-7h4"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>9-Week Recomp</h1>
+          <p id="header-day-label">Day 10 of 63 · Phase 1</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button id="sync-pill" class="sync-pill" title="Cloud sync status">
+          <span class="sync-dot"></span>
+          <span id="sync-label">Local</span>
+        </button>
+        <div id="profile-switcher" class="profile-switcher"></div>
+      </div>
+    </div>
+
+    <!-- Desktop Top Navigation Tabs -->
+    <nav class="desktop-nav-wrap">
+      <div id="desktop-nav" class="desktop-nav"></div>
+    </nav>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="toast"><span></span></div>
+
+  <!-- Main Content -->
+  <main id="app" class="app-main"></main>
+
+  <!-- Mobile Bottom Tab Bar -->
+  <nav class="mobile-nav">
+    <div id="mobile-nav" class="mobile-nav-grid"></div>
+  </nav>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
