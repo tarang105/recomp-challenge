@@ -4,8 +4,8 @@
   "description": "Two-person 9-week fitness & body recomposition tracker with live sync.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#F7F5F2",
-  "theme_color": "#A47764",
+  "background_color": "#0A0A0B",
+  "theme_color": "#0A0A0B",
   "icons": [
     {
       "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23A47764'/><stop offset='100%25' stop-color='%235E7A70'/></linearGradient></defs><rect width='128' height='128' rx='28' fill='url(%23g)'/><path d='M22 66h22l14-34 18 68 14-34h16' fill='none' stroke='white' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/></svg>",

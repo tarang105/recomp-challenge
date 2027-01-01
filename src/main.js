@@ -73,20 +73,20 @@ function emptyLog() {
 function createSampleState() {
   const today = todayStr();
   const startDate = addDays(today, -9);
-  const p1Weights = [84.2, 84.0, 83.7, 83.9, 83.5, 83.2, 83.4, 83.0, 82.8, 82.7];
-  const p2Weights = [68.4, 68.2, 68.3, 67.9, 67.7, 67.8, 67.5, 67.3, 67.1, 67.0];
-  const p1Steps = [8920, 10240, 7420, 9650, 11300, 8840, 9120, 10540, 8310, 9450];
-  const p2Steps = [9400, 8650, 9820, 11200, 8450, 9100, 10430, 8990, 9620, 10180];
-  const tags1 = ['Strength A', 'Run', 'Strength B', 'Rest', 'Strength C', 'Run', 'Rest', 'Strength A', 'Run', 'Strength B'];
-  const tags2 = ['Strength A', 'Run', 'Rest', 'Strength B', 'Run', 'Strength C', 'Rest', 'Strength A', 'Strength B', 'Run'];
+  const p1Weights = [68.4, 68.2, 68.3, 67.9, 67.7, 67.8, 67.5, 67.3, 67.1, 67.0];
+  const p2Weights = [84.2, 84.0, 83.7, 83.9, 83.5, 83.2, 83.4, 83.0, 82.8, 82.7];
+  const p1Steps = [9400, 8650, 9820, 11200, 8450, 9100, 10430, 8990, 9620, 10180];
+  const p2Steps = [8920, 10240, 7420, 9650, 11300, 8840, 9120, 10540, 8310, 9450];
+  const tags1 = ['Strength A', 'Run', 'Rest', 'Strength B', 'Run', 'Strength C', 'Rest', 'Strength A', 'Strength B', 'Run'];
+  const tags2 = ['Strength A', 'Run', 'Strength B', 'Rest', 'Strength C', 'Run', 'Rest', 'Strength A', 'Run', 'Strength B'];
 
   const p1Meals = [
-    { b: ['Oats, whey & blueberries', 420, 38], l: ['Grilled chicken quinoa bowl', 610, 48], s: ['Skyr & almonds', 240, 24], d: ['Seared salmon & greens', 640, 46] },
-    { b: ['Scrambled eggs & sourdough', 450, 32], l: ['Turkey avocado wrap', 580, 44], s: ['Protein shake & banana', 260, 28], d: ['Lean beef stir-fry', 660, 50] }
-  ];
-  const p2Meals = [
     { b: ['Greek yogurt parfait', 340, 26], l: ['Mediterranean chicken salad', 490, 42], s: ['Cottage cheese & berries', 190, 20], d: ['Baked cod, sweet potato & broccoli', 510, 40] },
     { b: ['Egg white omelette & spinach', 310, 28], l: ['Tuna brown rice bowl', 480, 38], s: ['Apple & peanut butter', 220, 7], d: ['Chicken fajita bowl', 520, 44] }
+  ];
+  const p2Meals = [
+    { b: ['Oats, whey & blueberries', 420, 38], l: ['Grilled chicken quinoa bowl', 610, 48], s: ['Skyr & almonds', 240, 24], d: ['Seared salmon & greens', 640, 46] },
+    { b: ['Scrambled eggs & sourdough', 450, 32], l: ['Turkey avocado wrap', 580, 44], s: ['Protein shake & banana', 260, 28], d: ['Lean beef stir-fry', 660, 50] }
   ];
 
   const logs = { p1: {}, p2: {} };
@@ -126,8 +126,8 @@ function createSampleState() {
     durationWeeks: 9,
     activeUserId: 'p1',
     users: {
-      p1: { id: 'p1', name: 'Player 1', color: '#A47764', startWeight: 84.2, targetCalories: 2150, targetProtein: 160, stepGoal: 8000 },
-      p2: { id: 'p2', name: 'Player 2', color: '#5E7A70', startWeight: 68.4, targetCalories: 1650, targetProtein: 125, stepGoal: 8000 }
+      p1: { id: 'p1', name: 'Elisa', color: '#D49174', startWeight: 68.4, targetCalories: 1650, targetProtein: 125, stepGoal: 8000 },
+      p2: { id: 'p2', name: 'Tarang', color: '#74A892', startWeight: 84.2, targetCalories: 2150, targetProtein: 160, stepGoal: 8000 }
     },
     logs
   };
@@ -160,7 +160,13 @@ function loadLocalState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      if (p?.users?.p1 && p?.users?.p2 && p?.logs) return p;
+      if (p?.users?.p1 && p?.users?.p2 && p?.logs) {
+        if (p.users.p1.name === 'Player 1') p.users.p1.name = 'Elisa';
+        if (p.users.p2.name === 'Player 2') p.users.p2.name = 'Tarang';
+        if (p.users.p1.color === '#A47764') p.users.p1.color = '#D49174';
+        if (p.users.p2.color === '#5E7A70') p.users.p2.color = '#74A892';
+        return p;
+      }
     }
   } catch (_) {}
   const seeded = createSampleState();
@@ -587,7 +593,7 @@ function renderChrome() {
     const u = state.users[id];
     const active = state.activeUserId === id;
     return `<button class="switch-btn ${active ? 'active' : ''}" data-switch-user="${id}" style="${active ? `background:${escapeHtml(u.color)};` : ''}">
-      <span class="switch-dot" style="background:${active ? '#fff' : escapeHtml(u.color)};"></span>
+      <span class="switch-dot" style="background:${active ? '#0A0A0B' : escapeHtml(u.color)};"></span>
       <span>${escapeHtml(u.name)}</span>
     </button>`;
   }).join('');
@@ -644,13 +650,13 @@ function renderProgressChart(container) {
   for (let i = 0; i <= 5; i++) {
     const v = minVal + ((maxVal - minVal) / 5) * i;
     const y = yOf(v);
-    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#E5E0D8" stroke-width="1" />
-      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#6F6A62" font-size="11">${isPct ? `${Math.round(v)}%` : `${v.toFixed(1)} kg`}</text>`;
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#9898A2" font-size="11">${isPct ? `${Math.round(v)}%` : `${v.toFixed(1)} kg`}</text>`;
   }
   let xTicks = '';
   for (let w = 0; w <= 9; w++) {
     const i = Math.min(TOTAL_DAYS - 1, w === 0 ? 0 : w * 7 - 1);
-    xTicks += `<text x="${xOf(i)}" y="${H - 10}" text-anchor="${w === 0 ? 'start' : w === 9 ? 'end' : 'middle'}" fill="#6F6A62" font-size="11">${w === 0 ? 'Start' : `W${w}`}</text>`;
+    xTicks += `<text x="${xOf(i)}" y="${H - 10}" text-anchor="${w === 0 ? 'start' : w === 9 ? 'end' : 'middle'}" fill="#9898A2" font-size="11">${w === 0 ? 'Start' : `W${w}`}</text>`;
   }
   const pathOf = (s) => s.reduce((d, p) => {
     const v = isPct ? p.avgPct : p.avgLost;
@@ -659,7 +665,7 @@ function renderProgressChart(container) {
   const dotsOf = (s, color) => s.map(p => {
     const v = isPct ? p.rawPct : p.rawLost;
     if (v === null) return '';
-    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 5.2 : 3.2}" fill="${escapeHtml(color)}" stroke="#FFFFFF" stroke-width="1.3" />`;
+    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 5.2 : 3.2}" fill="${escapeHtml(color)}" stroke="#131316" stroke-width="1.4" />`;
   }).join('');
 
   const p1Path = pathOf(s1), p2Path = pathOf(s2);
@@ -670,8 +676,8 @@ function renderProgressChart(container) {
     <div class="chart-scroll">
       <svg id="progress-svg" class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Shared 9-week progress line graph">
         ${grid}${xTicks}
-        <path d="M ${xOf(0)} ${yOf(0)} L ${xOf(TOTAL_DAYS - 1)} ${yOf(targetMax)}" fill="none" stroke="#9A9288" stroke-width="1.5" stroke-dasharray="5 5" />
-        ${hoverDayIdx !== null ? `<line x1="${xOf(hoverDayIdx)}" y1="${padT}" x2="${xOf(hoverDayIdx)}" y2="${padT + plotH}" stroke="#9A9288" stroke-width="1" stroke-dasharray="3 3" />` : ''}
+        <path d="M ${xOf(0)} ${yOf(0)} L ${xOf(TOTAL_DAYS - 1)} ${yOf(targetMax)}" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" stroke-dasharray="5 5" />
+        ${hoverDayIdx !== null ? `<line x1="${xOf(hoverDayIdx)}" y1="${padT}" x2="${xOf(hoverDayIdx)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.35)" stroke-width="1" stroke-dasharray="3 3" />` : ''}
         ${p1Path ? `<path d="${p1Path}" fill="none" stroke="${escapeHtml(u1.color)}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />` : ''}
         ${p2Path ? `<path d="${p2Path}" fill="none" stroke="${escapeHtml(u2.color)}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />` : ''}
         ${dotsOf(s1, u1.color)}${dotsOf(s2, u2.color)}
@@ -873,7 +879,7 @@ function renderCheckin(root) {
         <div><h3>Weight Check-In</h3><p class="sub">Syncs live to the shared progress graph</p></div>
         ${dStart !== null ? `<div class="row-wrap tabular-nums">
           ${dPrev !== null ? `<span class="badge">Prev: ${dPrev > 0 ? '+' : ''}${dPrev} kg</span>` : ''}
-          <span class="badge" style="background:${escapeHtml(u.color)};border-color:transparent;color:#fff;">Total: ${dStart > 0 ? '+' : ''}${dStart} kg</span>
+          <span class="badge" style="background:${escapeHtml(u.color)};border-color:transparent;color:#0A0A0B;">Total: ${dStart > 0 ? '+' : ''}${dStart} kg</span>
         </div>` : ''}
       </div>
       <div class="row-wrap">
@@ -927,8 +933,8 @@ function renderCheckin(root) {
               <div class="row-between">
                 <strong style="font-size:12.5px;">${m.label}</strong>
                 <div class="plan-toggle">
-                  <button data-meal-status="${m.key}:on" style="${entry.status === 'on' ? 'background:#5E7A70;color:#fff;' : ''}">On Plan</button>
-                  <button data-meal-status="${m.key}:off" style="${entry.status === 'off' ? 'background:#A47764;color:#fff;' : ''}">Off Plan</button>
+                  <button data-meal-status="${m.key}:on" style="${entry.status === 'on' ? 'background:#74A892;color:#0A0A0B;' : ''}">On Plan</button>
+                  <button data-meal-status="${m.key}:off" style="${entry.status === 'off' ? 'background:#D49174;color:#0A0A0B;' : ''}">Off Plan</button>
                 </div>
               </div>
               <div class="meal-inputs">
@@ -1068,7 +1074,7 @@ function renderSettings(root) {
     weight: state.users[state.activeUserId].startWeight,
     steps: 9420,
     workout: 'Strength A',
-    source: state.activeUserId === 'p1' ? 'google_health' : 'apple_health'
+    source: state.activeUserId === 'p1' ? 'apple_health' : 'google_health'
   }, null, 2);
 
   root.innerHTML = `
@@ -1163,7 +1169,7 @@ function renderSettings(root) {
             <span class="badge">${healthPreview.weightDays} weights · ${healthPreview.stepDays} steps · ${healthPreview.workoutDays} workouts</span>
           </div>
           <div class="row-wrap">
-            <button id="health-apply-btn" class="btn btn-primary" style="background:#5E7A70;">Apply to Profile &amp; Sync</button>
+            <button id="health-apply-btn" class="btn btn-primary" style="background:#74A892;">Apply to Profile &amp; Sync</button>
             <button id="health-cancel-btn" class="btn">Cancel</button>
           </div>
         </div>
@@ -1185,7 +1191,7 @@ function renderSettings(root) {
       ${[['p1', u1], ['p2', u2]].map(([id, u]) => `
         <div class="card stack-sm">
           <div class="row-between">
-            <h3>${id === 'p1' ? 'Partner 1' : 'Partner 2'}</h3>
+            <h3>${escapeHtml(u.name)}</h3>
             <label class="row-wrap" style="font-size:12px;color:var(--muted);">Accent <input data-user="${id}" data-field="color" type="color" class="color-picker" value="${escapeHtml(u.color)}" /></label>
           </div>
           <label class="field"><span>Name</span><input data-user="${id}" data-field="name" type="text" class="input" value="${escapeHtml(u.name)}" /></label>
@@ -1209,7 +1215,7 @@ function renderSettings(root) {
         <button id="btn-export" class="btn">Export JSON Backup</button>
         <label class="btn">Import JSON Backup<input id="input-import" type="file" accept=".json" class="hidden" /></label>
         <button id="btn-restore-sample" class="btn">Restore Sample Data</button>
-        <button id="btn-clear-data" class="btn btn-primary" style="background:#A47764;">Reset / Clear Logs</button>
+        <button id="btn-clear-data" class="btn btn-primary" style="background:#D49174;">Reset / Clear Logs</button>
       </div>
     </section>
   `;
