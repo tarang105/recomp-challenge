@@ -3,7 +3,7 @@ import { getSupabase, EDGE_FUNCTION_URL } from './supabaseClient.js';
 const STORAGE_KEY = 'recomp_duo_v2';
 const CODE_KEY = 'recomp_duo_code_v2';
 const TOTAL_DAYS = 63;
-const WORKOUT_TAGS = ['Strength A', 'Strength B', 'Strength C', 'Run', 'Rest'];
+const WORKOUT_TAGS = ['Strength A', 'Strength B', 'Strength C', 'Run'];
 const MEAL_KEYS = [
   { key: 'breakfast', label: 'Breakfast', placeholder: 'e.g., Greek yogurt & berries' },
   { key: 'lunch', label: 'Lunch', placeholder: 'e.g., Grilled chicken bowl' },
@@ -11,11 +11,10 @@ const MEAL_KEYS = [
   { key: 'dinner', label: 'Dinner', placeholder: 'e.g., Salmon, rice & broccoli' }
 ];
 const HABITS = [
-  { key: 'workout', label: 'Workout / Run', short: 'Train', desc: 'Complete planned session' },
+  { key: 'workout', label: 'Workout / Run', short: 'Train', desc: 'Unchecked = Rest day' },
   { key: 'protein', label: 'Hit Protein Target', short: 'Protein', desc: 'Stay on macro goal' },
   { key: 'calories', label: 'Stayed in Calorie Target', short: 'Calories', desc: 'Respect daily budget' },
-  { key: 'steps', label: 'Daily Steps (8,000+)', short: 'Steps', desc: 'Move throughout the day' },
-  { key: 'water', label: 'Water / Hydration', short: 'Water', desc: 'Hit hydration target' }
+  { key: 'steps', label: 'Daily Steps (8,000+)', short: 'Steps', desc: 'Move throughout the day' }
 ];
 const PHASES = [
   { id: 1, title: 'Phase 1: Base & Adaptation', subtitle: 'Build consistency, lock in protein & daily steps', weeks: [1, 2, 3] },
@@ -60,7 +59,7 @@ function emptyLog() {
   return {
     weight: null,
     stepCount: null,
-    habits: { workout: false, workoutTag: '', protein: false, calories: false, steps: false, water: false },
+    habits: { workout: false, workoutTag: '', protein: false, calories: false, steps: false },
     meals: {
       breakfast: { status: '', note: '', kcal: '', protein: '' },
       lunch: { status: '', note: '', kcal: '', protein: '' },
@@ -77,8 +76,8 @@ function createSampleState() {
   const p2Weights = [84.2, 84.0, 83.7, 83.9, 83.5, 83.2, 83.4, 83.0, 82.8, 82.7];
   const p1Steps = [9400, 8650, 9820, 11200, 8450, 9100, 10430, 8990, 9620, 10180];
   const p2Steps = [8920, 10240, 7420, 9650, 11300, 8840, 9120, 10540, 8310, 9450];
-  const tags1 = ['Strength A', 'Run', 'Rest', 'Strength B', 'Run', 'Strength C', 'Rest', 'Strength A', 'Strength B', 'Run'];
-  const tags2 = ['Strength A', 'Run', 'Strength B', 'Rest', 'Strength C', 'Run', 'Rest', 'Strength A', 'Run', 'Strength B'];
+  const tags1 = ['Strength A', 'Run', '', 'Strength B', 'Run', 'Strength C', '', 'Strength A', 'Strength B', 'Run'];
+  const tags2 = ['Strength A', 'Run', 'Strength B', '', 'Strength C', 'Run', '', 'Strength A', 'Run', 'Strength B'];
 
   const p1Meals = [
     { b: ['Greek yogurt parfait', 340, 26], l: ['Mediterranean chicken salad', 490, 42], s: ['Cottage cheese & berries', 190, 20], d: ['Baked cod, sweet potato & broccoli', 510, 40] },
@@ -99,7 +98,7 @@ function createSampleState() {
     logs.p1[d] = {
       weight: p1Weights[i],
       stepCount: p1Steps[i],
-      habits: { workout: true, workoutTag: tags1[i], protein: true, calories: !p1Miss, steps: !p1Miss, water: true },
+      habits: { workout: !!tags1[i], workoutTag: tags1[i], protein: true, calories: !p1Miss, steps: !p1Miss },
       meals: {
         breakfast: { status: 'on', note: m1.b[0], kcal: m1.b[1], protein: m1.b[2] },
         lunch: { status: 'on', note: m1.l[0], kcal: m1.l[1], protein: m1.l[2] },
@@ -110,7 +109,7 @@ function createSampleState() {
     logs.p2[d] = {
       weight: p2Weights[i],
       stepCount: p2Steps[i],
-      habits: { workout: true, workoutTag: tags2[i], protein: !p2Miss, calories: true, steps: true, water: true },
+      habits: { workout: !!tags2[i], workoutTag: tags2[i], protein: !p2Miss, calories: true, steps: true },
       meals: {
         breakfast: { status: 'on', note: m2.b[0], kcal: m2.b[1], protein: m2.b[2] },
         lunch: { status: 'on', note: m2.l[0], kcal: m2.l[1], protein: m2.l[2] },
@@ -440,9 +439,30 @@ function computeUserMetrics(userId) {
   const bmiInfo = computeBMI(currentWeight, heightCm);
   const totalLost = latest ? +(u.startWeight - latest.weight).toFixed(2) : 0;
   const pct = state.targetLossKg > 0 ? +((totalLost / state.targetLossKg) * 100).toFixed(1) : 0;
+  const elapsedDays = Math.min(TOTAL_DAYS, Math.max(1, diffDays(state.startDate, todayStr()) + 1));
+  const targetByToday = +(state.targetLossKg * (elapsedDays / TOTAL_DAYS)).toFixed(1);
   const elapsed = latest ? Math.max(1, diffDays(state.startDate, latest.date) + 1) : 0;
   const weeklyPace = elapsed >= 1 ? +((totalLost / elapsed) * 7).toFixed(2) : 0;
-  return { latest, currentWeight, heightCm, bmi: bmiInfo?.bmi ?? null, bmiCategory: bmiInfo?.category ?? '', totalLost, pct, weeklyPace, streak: getStreak(userId), todayLog: getLog(userId, todayStr()) };
+
+  const stepVals = Object.values(state.logs[userId] || {})
+    .map(l => Number(l?.stepCount))
+    .filter(n => Number.isFinite(n) && n > 0);
+  const stepsAvg = stepVals.length ? Math.round(stepVals.reduce((a, b) => a + b, 0) / stepVals.length) : null;
+
+  return {
+    latest,
+    currentWeight,
+    heightCm,
+    bmi: bmiInfo?.bmi ?? null,
+    bmiCategory: bmiInfo?.category ?? '',
+    totalLost,
+    targetByToday,
+    pct,
+    weeklyPace,
+    stepsAvg,
+    streak: getStreak(userId),
+    todayLog: getLog(userId, todayStr())
+  };
 }
 function getLastLoggedDayIdx(userId) {
   let max = -1;
@@ -861,7 +881,7 @@ function renderDashboard(root) {
           </div>
           <div>
             <strong>Both partners crushed today!</strong>
-            <p class="sub">All 5 daily habits completed by ${escapeHtml(u1.name)} &amp; ${escapeHtml(u2.name)}.</p>
+            <p class="sub">All ${HABITS.length} daily habits completed by ${escapeHtml(u1.name)} &amp; ${escapeHtml(u2.name)}.</p>
           </div>
         </div>
         <span class="badge">Duo Sync ✓</span>
@@ -873,6 +893,9 @@ function renderDashboard(root) {
         const tH = m.todayLog?.habits || {};
         const done = countHabitsDone(m.todayLog);
         const pctClamped = Math.max(0, Math.min(100, m.pct));
+        const stepsDisplay = m.stepsAvg !== null
+          ? (m.stepsAvg >= 1000 ? `${(m.stepsAvg / 1000).toFixed(1)}k` : `${m.stepsAvg}`)
+          : '—';
         return `
           <div class="card stack-md">
             <div class="row-between">
@@ -889,11 +912,10 @@ function renderDashboard(root) {
               </div>
               <div class="progress-track"><div class="progress-fill" style="width:${pctClamped}%;background:${escapeHtml(u.color)};"></div></div>
             </div>
-            <div class="grid-4 tabular-nums">
-              <div class="stat-box"><p class="stat-label">Lost</p><p class="stat-val">${m.totalLost > 0 ? '-' : ''}${Math.abs(m.totalLost)} <span style="font-weight:400;color:var(--muted);font-size:10px;">kg</span></p></div>
-              <div class="stat-box"><p class="stat-label">Pace</p><p class="stat-val">${m.weeklyPace} <span style="font-weight:400;color:var(--muted);font-size:10px;">/wk</span></p></div>
-              <div class="stat-box"><p class="stat-label">Latest</p><p class="stat-val">${m.latest ? m.latest.weight : u.startWeight} <span style="font-weight:400;color:var(--muted);font-size:10px;">kg</span></p></div>
-              <div class="stat-box"><p class="stat-label">BMI</p><p class="stat-val">${m.bmi !== null ? m.bmi : '—'} <span style="font-weight:400;color:var(--muted);font-size:10px;">${escapeHtml(m.bmiCategory)}</span></p></div>
+            <div class="grid-3 tabular-nums">
+              <div class="stat-box"><p class="stat-label">Target</p><p class="stat-val" style="font-size:15px;">${m.totalLost.toFixed(1)}/${m.targetByToday} <span style="font-weight:400;color:var(--muted);font-size:9.5px;">kg</span></p></div>
+              <div class="stat-box"><p class="stat-label">BMI</p><p class="stat-val" style="font-size:15px;">${m.bmi !== null ? m.bmi : '—'} <span style="font-weight:400;color:var(--muted);font-size:9.5px;">${escapeHtml(m.bmiCategory)}</span></p></div>
+              <div class="stat-box"><p class="stat-label">Steps</p><p class="stat-val" style="font-size:15px;">${stepsDisplay} <span style="font-weight:400;color:var(--muted);font-size:9.5px;">avg</span></p></div>
             </div>
             <div class="divider">
               <div class="row-between" style="font-size:12px;margin-bottom:8px;">
@@ -1077,6 +1099,7 @@ function renderCheckin(root) {
   root.querySelectorAll('[data-toggle-habit]').forEach(b => b.onclick = () => {
     const k = b.dataset.toggleHabit;
     log.habits[k] = !log.habits[k];
+    if (k === 'workout' && !log.habits.workout) log.habits.workoutTag = '';
     persist();
     renderCheckin(root);
     if (isDayComplete(uid, selectedDate) && isDayComplete(partnerId, selectedDate)) showToast('Both partners completed today!');

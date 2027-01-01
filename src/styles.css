@@ -666,7 +666,7 @@ button { cursor: pointer; }
 /* Habit Status Pills on Dashboard */
 .habit-strip {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
 .habit-chip {
