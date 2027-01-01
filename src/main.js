@@ -126,8 +126,8 @@ function createSampleState() {
     durationWeeks: 9,
     activeUserId: 'p1',
     users: {
-      p1: { id: 'p1', name: 'Elisa', color: '#D49174', startWeight: 68.4, targetCalories: 1650, targetProtein: 125, stepGoal: 8000 },
-      p2: { id: 'p2', name: 'Tarang', color: '#74A892', startWeight: 84.2, targetCalories: 2150, targetProtein: 160, stepGoal: 8000 }
+      p1: { id: 'p1', name: 'Elisa', color: '#E5C199', startWeight: 68.4, targetCalories: 1650, targetProtein: 125, stepGoal: 8000 },
+      p2: { id: 'p2', name: 'Tarang', color: '#B57A4E', startWeight: 84.2, targetCalories: 2150, targetProtein: 160, stepGoal: 8000 }
     },
     logs
   };
@@ -163,8 +163,8 @@ function loadLocalState() {
       if (p?.users?.p1 && p?.users?.p2 && p?.logs) {
         if (p.users.p1.name === 'Player 1') p.users.p1.name = 'Elisa';
         if (p.users.p2.name === 'Player 2') p.users.p2.name = 'Tarang';
-        if (p.users.p1.color === '#A47764') p.users.p1.color = '#D49174';
-        if (p.users.p2.color === '#5E7A70') p.users.p2.color = '#74A892';
+        if (['#A47764', '#D49174'].includes(p.users.p1.color)) p.users.p1.color = '#E5C199';
+        if (['#5E7A70', '#74A892'].includes(p.users.p2.color)) p.users.p2.color = '#B57A4E';
         return p;
       }
     }
@@ -650,13 +650,13 @@ function renderProgressChart(container) {
   for (let i = 0; i <= 5; i++) {
     const v = minVal + ((maxVal - minVal) / 5) * i;
     const y = yOf(v);
-    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
-      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#9898A2" font-size="11">${isPct ? `${Math.round(v)}%` : `${v.toFixed(1)} kg`}</text>`;
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(229,193,153,0.10)" stroke-width="1" />
+      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#9D8F84" font-size="11">${isPct ? `${Math.round(v)}%` : `${v.toFixed(1)} kg`}</text>`;
   }
   let xTicks = '';
   for (let w = 0; w <= 9; w++) {
     const i = Math.min(TOTAL_DAYS - 1, w === 0 ? 0 : w * 7 - 1);
-    xTicks += `<text x="${xOf(i)}" y="${H - 10}" text-anchor="${w === 0 ? 'start' : w === 9 ? 'end' : 'middle'}" fill="#9898A2" font-size="11">${w === 0 ? 'Start' : `W${w}`}</text>`;
+    xTicks += `<text x="${xOf(i)}" y="${H - 10}" text-anchor="${w === 0 ? 'start' : w === 9 ? 'end' : 'middle'}" fill="#9D8F84" font-size="11">${w === 0 ? 'Start' : `W${w}`}</text>`;
   }
   const pathOf = (s) => s.reduce((d, p) => {
     const v = isPct ? p.avgPct : p.avgLost;
@@ -665,7 +665,7 @@ function renderProgressChart(container) {
   const dotsOf = (s, color) => s.map(p => {
     const v = isPct ? p.rawPct : p.rawLost;
     if (v === null) return '';
-    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 5.2 : 3.2}" fill="${escapeHtml(color)}" stroke="#131316" stroke-width="1.4" />`;
+    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 5.2 : 3.2}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1.4" />`;
   }).join('');
 
   const p1Path = pathOf(s1), p2Path = pathOf(s2);
@@ -720,17 +720,125 @@ function renderProgressChart(container) {
 function renderDashboard(root) {
   const m1 = computeUserMetrics('p1'), m2 = computeUserMetrics('p2');
   const u1 = state.users.p1, u2 = state.users.p2;
+  const activeId = state.activeUserId;
+  const activeUser = state.users[activeId];
+  const activeM = activeId === 'p1' ? m1 : m2;
   const bothDone = isDayComplete('p1', todayStr()) && isDayComplete('p2', todayStr());
   const paceTarget = +(state.targetLossKg / state.durationWeeks).toFixed(2);
 
+  const dayNum = Math.min(TOTAL_DAYS, Math.max(1, diffDays(state.startDate, todayStr()) + 1));
+  const weekNum = Math.min(state.durationWeeks, Math.ceil(dayNum / 7));
+  const heroImg = activeId === 'p1' ? './images/elisa.jpg' : './images/tarang.jpg';
+  const goalPct = Math.max(0, Math.min(100, Math.round(activeM.pct)));
+  const todayDone = countHabitsDone(activeM.todayLog);
+  const todayPct = Math.round((todayDone / HABITS.length) * 100);
+  const streakPct = Math.min(100, Math.round((activeM.streak / 14) * 100));
+
+  // Build radial tick ring SVG for Streak HUD card
+  const totalTicks = 36;
+  const litTicks = Math.round((streakPct / 100) * totalTicks);
+  const radialTicks = Array.from({ length: totalTicks }, (_, i) => {
+    const angle = (i / totalTicks) * 360 - 90;
+    const rad = (angle * Math.PI) / 180;
+    const r1 = 33, r2 = i < litTicks ? 40 : 38;
+    const x1 = 43 + r1 * Math.cos(rad), y1 = 43 + r1 * Math.sin(rad);
+    const x2 = 43 + r2 * Math.cos(rad), y2 = 43 + r2 * Math.sin(rad);
+    const stroke = i < litTicks ? '#E5C199' : 'rgba(229,193,153,0.18)';
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${i < litTicks ? 1.8 : 1.1}" stroke-linecap="round" />`;
+  }).join('');
+
+  // Build horizontal ruler ticks for Weight Lost HUD card
+  const rulerPos = Math.max(0, Math.min(14, Math.round((Math.max(0, activeM.totalLost) / Math.max(0.5, state.targetLossKg)) * 14)));
+  const rulerTicks = Array.from({ length: 15 }, (_, i) => {
+    const cls = i === rulerPos ? 'active' : (i % 5 === 0 ? 'tall' : '');
+    return `<span class="${cls}"></span>`;
+  }).join('');
+
+  // Build vertical scale ticks for Today's Check-In HUD card
+  const vertActive = Math.max(0, Math.min(8, 8 - Math.round((todayPct / 100) * 8)));
+  const vertTicks = Array.from({ length: 9 }, (_, i) => `<span class="${i === vertActive ? 'active' : ''}"></span>`).join('');
+
   root.innerHTML = `
+    <!-- Coffee-Lit Silhouette Hero HUD -->
+    <section class="hero-stage">
+      <img class="hero-bg-img" src="${heroImg}" alt="${escapeHtml(activeUser.name)} silhouette" />
+      <div class="hero-vignette"></div>
+
+      <!-- Top Row: Giant Dot-Matrix Week Numeral + Top-Right Goal Card -->
+      <div class="hero-top-row">
+        <div class="hero-week-badge">
+          <span class="hero-week-num">${weekNum}</span>
+          <span class="hero-week-sub">Week ${weekNum} · Day ${dayNum} · ${escapeHtml(activeUser.name)}</span>
+        </div>
+
+        <div class="hud-card" style="min-width:168px;max-width:210px;">
+          <div class="hud-title">
+            <span>Goal <span class="dim">Pace</span></span>
+            <span class="hud-dots">•••</span>
+          </div>
+          <div style="margin-top:8px;">
+            <span class="hud-val">${goalPct}</span><span class="hud-unit">%</span>
+          </div>
+          <div class="hud-linear-track">
+            <div class="hud-linear-fill" style="width:${goalPct}%;"></div>
+            <div class="hud-linear-marker" style="left:${goalPct}%;"></div>
+          </div>
+          <div class="row-between" style="font-size:10.5px;color:var(--muted);">
+            <span>Start</span>
+            <span>-${state.targetLossKg} kg</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mid Row: Left Radial Streak Gauge + Right Weight Lost Metrix -->
+      <div class="hud-mid-row">
+        <div class="hud-card">
+          <div class="hud-title">
+            <span>Streak <span class="dim">Days</span></span>
+          </div>
+          <div class="hud-ring-wrap">
+            <svg viewBox="0 0 86 86">${radialTicks}</svg>
+            <span class="hud-val" style="font-size:26px;">${activeM.streak}</span>
+          </div>
+          <p class="sub" style="text-align:center;font-size:11px;">${activeM.streak >= 5 ? 'On Fire' : 'Building'}</p>
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-title">
+            <span>Weight <span class="dim">Delta</span></span>
+            <span class="hud-dots">•••</span>
+          </div>
+          <div style="margin-top:10px;text-align:center;">
+            <span class="hud-val">${activeM.totalLost >= 0 ? '-' : '+'}${Math.abs(activeM.totalLost).toFixed(1)}</span><span class="hud-unit">kg</span>
+          </div>
+          <div class="hud-ruler">${rulerTicks}</div>
+          <div class="row-between" style="font-size:10.5px;color:var(--muted);margin-top:6px;">
+            <span>${activeM.latest ? activeM.latest.weight : activeUser.startWeight} kg</span>
+            <span>${activeM.weeklyPace}/wk</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Floating Check-In Card -->
+      <button class="hud-card hud-bottom-card" data-goto="checkin" style="text-align:left;cursor:pointer;">
+        <div>
+          <div class="hud-title"><span>Today's Check-In</span></div>
+          <p class="sub" style="margin-top:4px;">${todayDone} of ${HABITS.length} habits · Tap to log</p>
+        </div>
+        <div class="row-wrap" style="gap:14px;flex-wrap:nowrap;">
+          <div><span class="hud-val" style="font-size:30px;">${todayPct}</span><span class="hud-unit">%</span></div>
+          <div class="hud-vert-scale">${vertTicks}</div>
+        </div>
+      </button>
+    </section>
+
     ${!challengeCode ? `
       <div class="card row-between" style="border-style:dashed;">
         <div>
           <h3 style="margin:0;">Enable live sync between both phones</h3>
           <p class="sub">Create a free shared challenge code in Settings (no login required).</p>
         </div>
-        <button class="btn btn-primary" data-goto="settings" style="background:${escapeHtml(u2.color)};">Set Up Cloud Sync</button>
+        <button class="btn btn-primary" data-goto="settings" style="background:var(--crema);">Set Up Cloud Sync</button>
       </div>
     ` : ''}
 
@@ -738,7 +846,7 @@ function renderDashboard(root) {
       <div class="celebrate">
         <div class="row-wrap" style="gap:10px;">
           <div class="brand-mark" style="border-radius:999px;background:linear-gradient(135deg,${escapeHtml(u1.color)},${escapeHtml(u2.color)});">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#090605" stroke-width="2.6"><path d="M20 6L9 17l-5-5"/></svg>
           </div>
           <div>
             <strong>Both partners crushed today!</strong>
@@ -933,8 +1041,8 @@ function renderCheckin(root) {
               <div class="row-between">
                 <strong style="font-size:12.5px;">${m.label}</strong>
                 <div class="plan-toggle">
-                  <button data-meal-status="${m.key}:on" style="${entry.status === 'on' ? 'background:#74A892;color:#0A0A0B;' : ''}">On Plan</button>
-                  <button data-meal-status="${m.key}:off" style="${entry.status === 'off' ? 'background:#D49174;color:#0A0A0B;' : ''}">Off Plan</button>
+                  <button data-meal-status="${m.key}:on" style="${entry.status === 'on' ? 'background:#E5C199;color:#090605;' : ''}">On Plan</button>
+                  <button data-meal-status="${m.key}:off" style="${entry.status === 'off' ? 'background:#B57A4E;color:#090605;' : ''}">Off Plan</button>
                 </div>
               </div>
               <div class="meal-inputs">
@@ -1210,7 +1318,7 @@ function renderSettings(root) {
             <span class="badge">${healthPreview.weightDays} weights · ${healthPreview.stepDays} steps · ${healthPreview.workoutDays} workouts</span>
           </div>
           <div class="row-wrap">
-            <button id="health-apply-btn" class="btn btn-primary" style="background:#74A892;">Apply to Profile &amp; Sync</button>
+            <button id="health-apply-btn" class="btn btn-primary" style="background:#E5C199;">Apply to Profile &amp; Sync</button>
             <button id="health-cancel-btn" class="btn">Cancel</button>
           </div>
         </div>
@@ -1256,7 +1364,7 @@ function renderSettings(root) {
         <button id="btn-export" class="btn">Export JSON Backup</button>
         <label class="btn">Import JSON Backup<input id="input-import" type="file" accept=".json" class="hidden" /></label>
         <button id="btn-restore-sample" class="btn">Restore Sample Data</button>
-        <button id="btn-clear-data" class="btn btn-primary" style="background:#D49174;">Reset / Clear Logs</button>
+        <button id="btn-clear-data" class="btn btn-primary" style="background:#B57A4E;">Reset / Clear Logs</button>
       </div>
     </section>
   `;
