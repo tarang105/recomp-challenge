@@ -583,7 +583,7 @@ const NAV_ITEMS = [
 function renderChrome() {
   const dayNum = Math.min(TOTAL_DAYS, Math.max(1, diffDays(state.startDate, todayStr()) + 1));
   const phase = dayNum <= 21 ? 1 : dayNum <= 42 ? 2 : 3;
-  document.getElementById('header-day-label').textContent = `Day ${dayNum} of ${TOTAL_DAYS} · Phase ${phase}`;
+  document.getElementById('header-day-label').textContent = `D${dayNum}/63 · P${phase}`;
 
   const pill = document.getElementById('sync-pill');
   pill.onclick = () => { activeTab = 'settings'; renderAll(); };
@@ -641,22 +641,22 @@ function renderProgressChart(container) {
   maxVal = Math.ceil((maxVal + pad) * (isPct ? 0.1 : 2)) / (isPct ? 0.1 : 2);
   if (maxVal <= minVal) maxVal = minVal + (isPct ? 100 : 5);
 
-  const W = 720, H = 265, padL = 50, padR = 16, padT = 18, padB = 32;
+  const W = 640, H = 128, padL = 38, padR = 10, padT = 10, padB = 22;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const xOf = (i) => padL + (i / (TOTAL_DAYS - 1)) * plotW;
   const yOf = (v) => padT + (1 - (v - minVal) / (maxVal - minVal)) * plotH;
 
   let grid = '';
-  for (let i = 0; i <= 5; i++) {
-    const v = minVal + ((maxVal - minVal) / 5) * i;
+  for (let i = 0; i <= 2; i++) {
+    const v = minVal + ((maxVal - minVal) / 2) * i;
     const y = yOf(v);
     grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(229,193,153,0.10)" stroke-width="1" />
-      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#9D8F84" font-size="11">${isPct ? `${Math.round(v)}%` : `${v.toFixed(1)} kg`}</text>`;
+      <text x="${padL - 6}" y="${y + 3}" text-anchor="end" fill="#9D8F84" font-size="10">${isPct ? `${Math.round(v)}%` : `${v.toFixed(1)}`}</text>`;
   }
   let xTicks = '';
-  for (let w = 0; w <= 9; w++) {
+  for (let w = 0; w <= 9; w += 3) {
     const i = Math.min(TOTAL_DAYS - 1, w === 0 ? 0 : w * 7 - 1);
-    xTicks += `<text x="${xOf(i)}" y="${H - 10}" text-anchor="${w === 0 ? 'start' : w === 9 ? 'end' : 'middle'}" fill="#9D8F84" font-size="11">${w === 0 ? 'Start' : `W${w}`}</text>`;
+    xTicks += `<text x="${xOf(i)}" y="${H - 6}" text-anchor="${w === 0 ? 'start' : w === 9 ? 'end' : 'middle'}" fill="#9D8F84" font-size="10">${w === 0 ? 'Start' : `W${w}`}</text>`;
   }
   const pathOf = (s) => s.reduce((d, p) => {
     const v = isPct ? p.avgPct : p.avgLost;
@@ -665,7 +665,7 @@ function renderProgressChart(container) {
   const dotsOf = (s, color) => s.map(p => {
     const v = isPct ? p.rawPct : p.rawLost;
     if (v === null) return '';
-    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 5.2 : 3.2}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1.4" />`;
+    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 4.2 : 2.3}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1" />`;
   }).join('');
 
   const p1Path = pathOf(s1), p2Path = pathOf(s2);
@@ -674,30 +674,28 @@ function renderProgressChart(container) {
 
   container.innerHTML = `
     <div class="chart-scroll">
-      <svg id="progress-svg" class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Shared 9-week progress line graph">
+      <svg id="progress-svg" class="chart-svg" style="min-width:260px;" viewBox="0 0 ${W} ${H}" role="img" aria-label="Shared 9-week progress line graph">
         ${grid}${xTicks}
-        <path d="M ${xOf(0)} ${yOf(0)} L ${xOf(TOTAL_DAYS - 1)} ${yOf(targetMax)}" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" stroke-dasharray="5 5" />
-        ${hoverDayIdx !== null ? `<line x1="${xOf(hoverDayIdx)}" y1="${padT}" x2="${xOf(hoverDayIdx)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.35)" stroke-width="1" stroke-dasharray="3 3" />` : ''}
-        ${p1Path ? `<path d="${p1Path}" fill="none" stroke="${escapeHtml(u1.color)}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />` : ''}
-        ${p2Path ? `<path d="${p2Path}" fill="none" stroke="${escapeHtml(u2.color)}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+        <path d="M ${xOf(0)} ${yOf(0)} L ${xOf(TOTAL_DAYS - 1)} ${yOf(targetMax)}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
+        ${hoverDayIdx !== null ? `<line x1="${xOf(hoverDayIdx)}" y1="${padT}" x2="${xOf(hoverDayIdx)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.3)" stroke-width="1" stroke-dasharray="2 3" />` : ''}
+        ${p1Path ? `<path d="${p1Path}" fill="none" stroke="${escapeHtml(u1.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+        ${p2Path ? `<path d="${p2Path}" fill="none" stroke="${escapeHtml(u2.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
         ${dotsOf(s1, u1.color)}${dotsOf(s2, u2.color)}
         <rect id="chart-hit" x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="transparent" />
       </svg>
     </div>
-    <div class="divider row-between tabular-nums" style="font-size:12px;">
-      <strong>Day ${infoIdx + 1} · ${formatShortDate(d1.date)}</strong>
-      <div class="row-wrap" style="gap:14px;">
-        <span class="row-wrap" style="gap:5px;">
-          <span class="dot filled" style="background:${escapeHtml(u1.color)};"></span>
-          <span style="color:var(--muted);">${escapeHtml(u1.name)}:</span>
-          <strong>${d1.avgLost !== null ? (isPct ? `${d1.avgPct}%` : `${d1.avgLost} kg`) : '—'}</strong>
-          ${d1.weight !== null ? `<span style="color:var(--muted);">(${d1.weight} kg)</span>` : ''}
+    <div class="row-between tabular-nums" style="font-size:11px;margin-top:4px;padding-top:5px;border-top:1px solid rgba(229,193,153,0.10);">
+      <span style="color:var(--muted);">D${infoIdx + 1}</span>
+      <div class="row-wrap" style="gap:10px;">
+        <span class="row-wrap" style="gap:4px;">
+          <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u1.color)};"></span>
+          <span>${escapeHtml(u1.name)}</span>
+          <strong>${d1.avgLost !== null ? (isPct ? `${d1.avgPct}%` : `-${d1.avgLost}`) : '—'}</strong>
         </span>
-        <span class="row-wrap" style="gap:5px;">
-          <span class="dot filled" style="background:${escapeHtml(u2.color)};"></span>
-          <span style="color:var(--muted);">${escapeHtml(u2.name)}:</span>
-          <strong>${d2.avgLost !== null ? (isPct ? `${d2.avgPct}%` : `${d2.avgLost} kg`) : '—'}</strong>
-          ${d2.weight !== null ? `<span style="color:var(--muted);">(${d2.weight} kg)</span>` : ''}
+        <span class="row-wrap" style="gap:4px;">
+          <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u2.color)};"></span>
+          <span>${escapeHtml(u2.name)}</span>
+          <strong>${d2.avgLost !== null ? (isPct ? `${d2.avgPct}%` : `-${d2.avgLost}`) : '—'}</strong>
         </span>
       </div>
     </div>
@@ -728,35 +726,35 @@ function renderDashboard(root) {
 
   const dayNum = Math.min(TOTAL_DAYS, Math.max(1, diffDays(state.startDate, todayStr()) + 1));
   const weekNum = Math.min(state.durationWeeks, Math.ceil(dayNum / 7));
-  const heroImg = activeId === 'p1' ? './images/elisa.jpg?v=4' : './images/tarang.jpg?v=4';
+  const heroImg = activeId === 'p1' ? './images/elisa.jpg?v=5' : './images/tarang.jpg?v=5';
   const goalPct = Math.max(0, Math.min(100, Math.round(activeM.pct)));
   const todayDone = countHabitsDone(activeM.todayLog);
   const todayPct = Math.round((todayDone / HABITS.length) * 100);
   const streakPct = Math.min(100, Math.round((activeM.streak / 14) * 100));
 
   // Build radial tick ring SVG for Streak HUD card
-  const totalTicks = 36;
+  const totalTicks = 28;
   const litTicks = Math.round((streakPct / 100) * totalTicks);
   const radialTicks = Array.from({ length: totalTicks }, (_, i) => {
     const angle = (i / totalTicks) * 360 - 90;
     const rad = (angle * Math.PI) / 180;
-    const r1 = 33, r2 = i < litTicks ? 40 : 38;
-    const x1 = 43 + r1 * Math.cos(rad), y1 = 43 + r1 * Math.sin(rad);
-    const x2 = 43 + r2 * Math.cos(rad), y2 = 43 + r2 * Math.sin(rad);
+    const r1 = 22, r2 = i < litTicks ? 27 : 25.5;
+    const x1 = 29 + r1 * Math.cos(rad), y1 = 29 + r1 * Math.sin(rad);
+    const x2 = 29 + r2 * Math.cos(rad), y2 = 29 + r2 * Math.sin(rad);
     const stroke = i < litTicks ? '#E5C199' : 'rgba(229,193,153,0.18)';
-    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${i < litTicks ? 1.8 : 1.1}" stroke-linecap="round" />`;
+    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${i < litTicks ? 1.7 : 1}" stroke-linecap="round" />`;
   }).join('');
 
   // Build horizontal ruler ticks for Weight Lost HUD card
-  const rulerPos = Math.max(0, Math.min(14, Math.round((Math.max(0, activeM.totalLost) / Math.max(0.5, state.targetLossKg)) * 14)));
-  const rulerTicks = Array.from({ length: 15 }, (_, i) => {
-    const cls = i === rulerPos ? 'active' : (i % 5 === 0 ? 'tall' : '');
+  const rulerPos = Math.max(0, Math.min(12, Math.round((Math.max(0, activeM.totalLost) / Math.max(0.5, state.targetLossKg)) * 12)));
+  const rulerTicks = Array.from({ length: 13 }, (_, i) => {
+    const cls = i === rulerPos ? 'active' : (i % 4 === 0 ? 'tall' : '');
     return `<span class="${cls}"></span>`;
   }).join('');
 
   // Build vertical scale ticks for Today's Check-In HUD card
-  const vertActive = Math.max(0, Math.min(8, 8 - Math.round((todayPct / 100) * 8)));
-  const vertTicks = Array.from({ length: 9 }, (_, i) => `<span class="${i === vertActive ? 'active' : ''}"></span>`).join('');
+  const vertActive = Math.max(0, Math.min(6, 6 - Math.round((todayPct / 100) * 6)));
+  const vertTicks = Array.from({ length: 7 }, (_, i) => `<span class="${i === vertActive ? 'active' : ''}"></span>`).join('');
 
   root.innerHTML = `
     <!-- Coffee-Lit Silhouette Hero HUD -->
@@ -764,83 +762,66 @@ function renderDashboard(root) {
       <img class="hero-bg-img" src="${heroImg}" alt="${escapeHtml(activeUser.name)} silhouette" />
       <div class="hero-vignette"></div>
 
-      <!-- Top Row: Giant Dot-Matrix Week Numeral + Top-Right Goal Card -->
+      <!-- Top Row: Compact Dot-Matrix Week Numeral + Goal Card -->
       <div class="hero-top-row">
         <div class="hero-week-badge">
           <span class="hero-week-num">${weekNum}</span>
-          <span class="hero-week-sub">Week ${weekNum} · Day ${dayNum} · ${escapeHtml(activeUser.name)}</span>
+          <span class="hero-week-sub">W${weekNum} · ${escapeHtml(activeUser.name)}</span>
         </div>
 
-        <div class="hud-card" style="min-width:168px;max-width:210px;">
+        <div class="hud-card" style="min-width:118px;max-width:142px;">
           <div class="hud-title">
-            <span>Goal <span class="dim">Pace</span></span>
-            <span class="hud-dots">•••</span>
+            <span>Goal</span>
+            <span class="hud-dots">••</span>
           </div>
-          <div style="margin-top:8px;">
+          <div style="margin-top:4px;">
             <span class="hud-val">${goalPct}</span><span class="hud-unit">%</span>
           </div>
           <div class="hud-linear-track">
             <div class="hud-linear-fill" style="width:${goalPct}%;"></div>
             <div class="hud-linear-marker" style="left:${goalPct}%;"></div>
           </div>
-          <div class="row-between" style="font-size:10.5px;color:var(--muted);">
-            <span>Start</span>
-            <span>-${state.targetLossKg} kg</span>
-          </div>
         </div>
       </div>
 
-      <!-- Mid Row: Left Radial Streak Gauge + Right Weight Lost Metrix -->
+      <!-- Mid Row: Compact Edge Gauges (keeps body clearly visible in center) -->
       <div class="hud-mid-row">
         <div class="hud-card">
-          <div class="hud-title">
-            <span>Streak <span class="dim">Days</span></span>
-          </div>
+          <div class="hud-title"><span>Streak</span></div>
           <div class="hud-ring-wrap">
-            <svg viewBox="0 0 86 86">${radialTicks}</svg>
-            <span class="hud-val" style="font-size:26px;">${activeM.streak}</span>
+            <svg viewBox="0 0 58 58">${radialTicks}</svg>
+            <span class="hud-val" style="font-size:18px;">${activeM.streak}</span>
           </div>
-          <p class="sub" style="text-align:center;font-size:11px;">${activeM.streak >= 5 ? 'On Fire' : 'Building'}</p>
         </div>
 
         <div class="hud-card">
-          <div class="hud-title">
-            <span>Weight <span class="dim">Delta</span></span>
-            <span class="hud-dots">•••</span>
-          </div>
-          <div style="margin-top:10px;text-align:center;">
-            <span class="hud-val">${activeM.totalLost >= 0 ? '-' : '+'}${Math.abs(activeM.totalLost).toFixed(1)}</span><span class="hud-unit">kg</span>
+          <div class="hud-title"><span>Delta</span><span class="hud-dots">••</span></div>
+          <div style="margin-top:6px;text-align:center;">
+            <span class="hud-val" style="font-size:20px;">${activeM.totalLost >= 0 ? '-' : '+'}${Math.abs(activeM.totalLost).toFixed(1)}</span><span class="hud-unit">kg</span>
           </div>
           <div class="hud-ruler">${rulerTicks}</div>
-          <div class="row-between" style="font-size:10.5px;color:var(--muted);margin-top:6px;">
-            <span>${activeM.latest ? activeM.latest.weight : activeUser.startWeight} kg</span>
-            <span>${activeM.weeklyPace}/wk</span>
-          </div>
         </div>
       </div>
 
-      <!-- Bottom Floating Check-In Card -->
+      <!-- Compact Check-In Pill -->
       <button class="hud-card hud-bottom-card" data-goto="checkin" style="text-align:left;cursor:pointer;">
         <div>
-          <div class="hud-title"><span>Today's Check-In</span></div>
-          <p class="sub" style="margin-top:4px;">${todayDone} of ${HABITS.length} habits · Tap to log</p>
+          <div class="hud-title"><span>Check-In</span></div>
+          <p class="sub" style="margin-top:1px;font-size:10.5px;">${todayDone}/${HABITS.length} · Tap</p>
         </div>
-        <div class="row-wrap" style="gap:14px;flex-wrap:nowrap;">
-          <div><span class="hud-val" style="font-size:30px;">${todayPct}</span><span class="hud-unit">%</span></div>
+        <div class="row-wrap" style="gap:10px;flex-wrap:nowrap;">
+          <div><span class="hud-val" style="font-size:22px;">${todayPct}</span><span class="hud-unit">%</span></div>
           <div class="hud-vert-scale">${vertTicks}</div>
         </div>
       </button>
 
-      <!-- Embedded Shared Progress Graph -->
+      <!-- Minimal Embedded Progress Graph -->
       <div class="hud-card hud-progress-card">
         <div class="section-head">
-          <div>
-            <h2>Shared Progress</h2>
-            <p class="sub">7-day moving average (solid) · raw weigh-ins (dots) · target ${paceTarget} kg/wk</p>
-          </div>
+          <h2>Progress</h2>
           <div class="segmented">
-            <button class="seg-btn ${chartMode === 'percent' ? 'active' : ''}" data-chart-mode="percent">% to Goal</button>
-            <button class="seg-btn ${chartMode === 'kg' ? 'active' : ''}" data-chart-mode="kg">Weight Lost (kg)</button>
+            <button class="seg-btn ${chartMode === 'percent' ? 'active' : ''}" data-chart-mode="percent">%</button>
+            <button class="seg-btn ${chartMode === 'kg' ? 'active' : ''}" data-chart-mode="kg">kg</button>
           </div>
         </div>
         <div id="chart-mount"></div>
