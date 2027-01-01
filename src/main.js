@@ -126,8 +126,8 @@ function createSampleState() {
     durationWeeks: 9,
     activeUserId: 'p1',
     users: {
-      p1: { id: 'p1', name: 'Elisa', color: '#E5C199', startWeight: 68.4, targetCalories: 1650, targetProtein: 125, stepGoal: 8000 },
-      p2: { id: 'p2', name: 'Tarang', color: '#B57A4E', startWeight: 84.2, targetCalories: 2150, targetProtein: 160, stepGoal: 8000 }
+      p1: { id: 'p1', name: 'Elisa', color: '#E5C199', startWeight: 68.4, heightCm: 165, targetCalories: 1650, targetProtein: 125, stepGoal: 8000 },
+      p2: { id: 'p2', name: 'Tarang', color: '#B57A4E', startWeight: 84.2, heightCm: 178, targetCalories: 2150, targetProtein: 160, stepGoal: 8000 }
     },
     logs
   };
@@ -424,14 +424,25 @@ function getPreviousWeight(userId, beforeDateStr) {
   }
   return null;
 }
+function computeBMI(weightKg, heightCm) {
+  const w = Number(weightKg);
+  const h = Number(heightCm) / 100;
+  if (!Number.isFinite(w) || w <= 0 || !Number.isFinite(h) || h <= 0.5) return null;
+  const bmi = +(w / (h * h)).toFixed(1);
+  const category = bmi < 18.5 ? 'Under' : bmi < 25 ? 'Healthy' : bmi < 30 ? 'Over' : 'Obese';
+  return { bmi, category };
+}
 function computeUserMetrics(userId) {
   const u = state.users[userId];
   const latest = getLatestWeight(userId);
+  const currentWeight = latest ? latest.weight : u.startWeight;
+  const heightCm = u.heightCm || (userId === 'p1' ? 165 : 178);
+  const bmiInfo = computeBMI(currentWeight, heightCm);
   const totalLost = latest ? +(u.startWeight - latest.weight).toFixed(2) : 0;
   const pct = state.targetLossKg > 0 ? +((totalLost / state.targetLossKg) * 100).toFixed(1) : 0;
   const elapsed = latest ? Math.max(1, diffDays(state.startDate, latest.date) + 1) : 0;
   const weeklyPace = elapsed >= 1 ? +((totalLost / elapsed) * 7).toFixed(2) : 0;
-  return { latest, totalLost, pct, weeklyPace, streak: getStreak(userId), todayLog: getLog(userId, todayStr()) };
+  return { latest, currentWeight, heightCm, bmi: bmiInfo?.bmi ?? null, bmiCategory: bmiInfo?.category ?? '', totalLost, pct, weeklyPace, streak: getStreak(userId), todayLog: getLog(userId, todayStr()) };
 }
 function getLastLoggedDayIdx(userId) {
   let max = -1;
@@ -800,6 +811,10 @@ function renderDashboard(root) {
             <span class="hud-val" style="font-size:20px;">${activeM.totalLost >= 0 ? '-' : '+'}${Math.abs(activeM.totalLost).toFixed(1)}</span><span class="hud-unit">kg</span>
           </div>
           <div class="hud-ruler">${rulerTicks}</div>
+          <div class="row-between tabular-nums" style="font-size:10px;color:var(--muted);margin-top:5px;">
+            <span>BMI</span>
+            <strong class="dot-font" style="font-size:12px;color:var(--crema);">${activeM.bmi !== null ? activeM.bmi : '—'}</strong>
+          </div>
         </div>
       </div>
 
@@ -874,10 +889,11 @@ function renderDashboard(root) {
               </div>
               <div class="progress-track"><div class="progress-fill" style="width:${pctClamped}%;background:${escapeHtml(u.color)};"></div></div>
             </div>
-            <div class="grid-3 tabular-nums">
-              <div class="stat-box"><p class="stat-label">Lost</p><p class="stat-val">${m.totalLost > 0 ? '-' : ''}${Math.abs(m.totalLost)} kg</p></div>
-              <div class="stat-box"><p class="stat-label">Pace</p><p class="stat-val">${m.weeklyPace} <span style="font-weight:400;color:var(--muted);font-size:11px;">/wk</span></p></div>
-              <div class="stat-box"><p class="stat-label">Latest</p><p class="stat-val">${m.latest ? m.latest.weight : u.startWeight} <span style="font-weight:400;color:var(--muted);font-size:11px;">kg</span></p></div>
+            <div class="grid-4 tabular-nums">
+              <div class="stat-box"><p class="stat-label">Lost</p><p class="stat-val">${m.totalLost > 0 ? '-' : ''}${Math.abs(m.totalLost)} <span style="font-weight:400;color:var(--muted);font-size:10px;">kg</span></p></div>
+              <div class="stat-box"><p class="stat-label">Pace</p><p class="stat-val">${m.weeklyPace} <span style="font-weight:400;color:var(--muted);font-size:10px;">/wk</span></p></div>
+              <div class="stat-box"><p class="stat-label">Latest</p><p class="stat-val">${m.latest ? m.latest.weight : u.startWeight} <span style="font-weight:400;color:var(--muted);font-size:10px;">kg</span></p></div>
+              <div class="stat-box"><p class="stat-label">BMI</p><p class="stat-val">${m.bmi !== null ? m.bmi : '—'} <span style="font-weight:400;color:var(--muted);font-size:10px;">${escapeHtml(m.bmiCategory)}</span></p></div>
             </div>
             <div class="divider">
               <div class="row-between" style="font-size:12px;margin-bottom:8px;">
@@ -1334,8 +1350,9 @@ function renderSettings(root) {
           <label class="field"><span>Name</span><input data-user="${id}" data-field="name" type="text" class="input" value="${escapeHtml(u.name)}" /></label>
           <div class="grid-2" style="grid-template-columns:1fr 1fr;gap:8px;">
             <label class="field"><span>Start Weight (kg)</span><input data-user="${id}" data-field="startWeight" type="number" step="0.1" class="input tabular-nums" value="${u.startWeight}" /></label>
-            <label class="field"><span>Step Goal</span><input data-user="${id}" data-field="stepGoal" type="number" step="500" class="input tabular-nums" value="${u.stepGoal || 8000}" /></label>
+            <label class="field"><span>Height (cm)</span><input data-user="${id}" data-field="heightCm" type="number" step="1" min="100" max="240" class="input tabular-nums" value="${u.heightCm || (id === 'p1' ? 165 : 178)}" /></label>
           </div>
+          <label class="field"><span>Step Goal</span><input data-user="${id}" data-field="stepGoal" type="number" step="500" class="input tabular-nums" value="${u.stepGoal || 8000}" /></label>
           <div class="grid-2" style="grid-template-columns:1fr 1fr;gap:8px;">
             <label class="field"><span>Daily Calories</span><input data-user="${id}" data-field="targetCalories" type="number" step="50" class="input tabular-nums" value="${u.targetCalories || ''}" /></label>
             <label class="field"><span>Daily Protein (g)</span><input data-user="${id}" data-field="targetProtein" type="number" step="5" class="input tabular-nums" value="${u.targetProtein || ''}" /></label>
@@ -1417,7 +1434,7 @@ function renderSettings(root) {
   root.querySelectorAll('[data-user]').forEach(el => el.onchange = (e) => {
     const id = el.dataset.user, f = el.dataset.field;
     let val = e.target.value;
-    if (['startWeight', 'stepGoal', 'targetCalories', 'targetProtein'].includes(f)) val = val === '' ? '' : Number(val);
+    if (['startWeight', 'heightCm', 'stepGoal', 'targetCalories', 'targetProtein'].includes(f)) val = val === '' ? '' : Number(val);
     state.users[id][f] = val;
     saveLocalState();
     pushChallengeConfig();
