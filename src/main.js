@@ -139,6 +139,7 @@ let syncStatus = 'local'; // 'local' | 'syncing' | 'live' | 'error'
 let syncChannel = null;
 let activeTab = 'dashboard';
 let chartMode = 'percent';
+let chartRange = 'week'; // 'day' | 'week' | '9w'
 let selectedDate = todayStr();
 let expandedWeeks = new Set([1, 2]);
 let hoverDayIdx = null;
@@ -722,23 +723,28 @@ function renderProgressChart(container) {
 
   const rawOf = (pt) => isSteps ? pt.steps : (isPct ? pt.rawPct : pt.rawLost);
   const avgOf = (pt) => isSteps ? pt.avgSteps : (isPct ? pt.avgPct : pt.avgLost);
+  const targetAt = (idx) => isSteps ? targetMax : (idx / (TOTAL_DAYS - 1)) * targetMax;
 
-  let minVal = 0, maxVal = targetMax;
-  [...s1, ...s2].forEach(pt => {
-    const a = rawOf(pt);
-    const b = avgOf(pt);
-    if (a !== null) { minVal = Math.min(minVal, a); maxVal = Math.max(maxVal, a); }
-    if (b !== null) { minVal = Math.min(minVal, b); maxVal = Math.max(maxVal, b); }
-  });
-  if (isSteps) {
-    minVal = 0;
-    maxVal = Math.ceil((maxVal + 1000) / 2000) * 2000;
-    if (maxVal < 4000) maxVal = 10000;
-  } else {
-    const pad = isPct ? 10 : 0.4;
-    minVal = Math.floor((minVal - (minVal < 0 ? pad : 0)) * (isPct ? 0.1 : 2)) / (isPct ? 0.1 : 2);
-    maxVal = Math.ceil((maxVal + pad) * (isPct ? 0.1 : 2)) / (isPct ? 0.1 : 2);
-    if (maxVal <= minVal) maxVal = minVal + (isPct ? 100 : 5);
+  const todayIdx = Math.max(0, Math.min(TOTAL_DAYS - 1, diffDays(state.startDate, todayStr())));
+  const lastStepIdx = Math.max(
+    ...s1.filter(p => p.steps !== null).map(p => p.idx),
+    ...s2.filter(p => p.steps !== null).map(p => p.idx),
+    0
+  );
+  const focusIdx = isSteps
+    ? Math.max(todayIdx, lastStepIdx)
+    : Math.max(todayIdx, getLastLoggedDayIdx('p1'), getLastLoggedDayIdx('p2'), 0);
+
+  let startIdx = 0, endIdx = TOTAL_DAYS - 1, rangeLabel = '9 Weeks';
+  if (chartRange === 'week') {
+    const wk = Math.floor(todayIdx / 7);
+    startIdx = wk * 7;
+    endIdx = Math.min(TOTAL_DAYS - 1, startIdx + 6);
+    rangeLabel = `Week ${wk + 1}`;
+  } else if (chartRange === 'day') {
+    startIdx = focusIdx;
+    endIdx = focusIdx;
+    rangeLabel = focusIdx === todayIdx ? `Today · D${focusIdx + 1}` : `Day ${focusIdx + 1}`;
   }
 
   const fmtTick = (v) => {
@@ -753,10 +759,90 @@ function renderProgressChart(container) {
     }
     return pt.avgLost !== null ? (isPct ? `${pt.avgPct}%` : `-${pt.avgLost}`) : '—';
   };
+  const fmtRawPoint = (pt) => {
+    if (isSteps) return pt.steps !== null ? fmtStepsVal(pt.steps) : '—';
+    return pt.rawLost !== null ? (isPct ? `${pt.rawPct}%` : `-${pt.rawLost}`) : '—';
+  };
+
+  const rangeControlsHtml = `
+    <div class="row-between" style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(229,193,153,0.10);">
+      <span style="font-size:10px;color:var(--muted);letter-spacing:0.04em;">${rangeLabel}</span>
+      <div class="segmented" style="padding:2px;">
+        <button class="seg-btn ${chartRange === 'day' ? 'active' : ''}" data-chart-range="day" style="padding:3px 9px;font-size:10px;">Day</button>
+        <button class="seg-btn ${chartRange === 'week' ? 'active' : ''}" data-chart-range="week" style="padding:3px 9px;font-size:10px;">Week</button>
+        <button class="seg-btn ${chartRange === '9w' ? 'active' : ''}" data-chart-range="9w" style="padding:3px 9px;font-size:10px;">9W</button>
+      </div>
+    </div>
+  `;
+
+  if (chartRange === 'day') {
+    const d1 = s1[focusIdx], d2 = s2[focusIdx];
+    const tVal = +targetAt(focusIdx).toFixed(2);
+    const v1 = rawOf(d1) ?? avgOf(d1) ?? 0;
+    const v2 = rawOf(d2) ?? avgOf(d2) ?? 0;
+    const has1 = (rawOf(d1) ?? avgOf(d1)) !== null;
+    const has2 = (rawOf(d2) ?? avgOf(d2)) !== null;
+    const maxBar = Math.max(tVal, v1, v2, isSteps ? 8000 : (isPct ? 15 : 1)) * 1.15;
+    const pctOf = (v) => Math.max(0, Math.min(100, (v / maxBar) * 100));
+    const targetPctLine = pctOf(tVal);
+    const targetText = isSteps ? fmtStepsVal(tVal) : (isPct ? `${Math.round(tVal)}%` : `-${tVal.toFixed(1)}`);
+
+    container.innerHTML = `
+      <div class="stack-sm" style="padding:10px 2px 6px;">
+        ${[[u1, d1, v1, has1], [u2, d2, v2, has2]].map(([u, d, v, has]) => `
+          <div class="stack-sm" style="gap:4px;">
+            <div class="row-between tabular-nums" style="font-size:11px;">
+              <span class="row-wrap" style="gap:5px;">
+                <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u.color)};"></span>
+                <span>${escapeHtml(u.name)}</span>
+              </span>
+              <strong>${has ? fmtRawPoint(d) : '—'}</strong>
+            </div>
+            <div style="position:relative;height:10px;border-radius:999px;background:rgba(229,193,153,0.10);overflow:hidden;">
+              <div style="width:${has ? pctOf(v) : 0}%;height:100%;border-radius:999px;background:${escapeHtml(u.color)};transition:width 0.25s ease;"></div>
+              <div style="position:absolute;left:${targetPctLine}%;top:0;bottom:0;width:1.5px;border-left:1.5px dashed rgba(255,255,255,0.45);"></div>
+            </div>
+          </div>
+        `).join('')}
+        <div class="row-between" style="font-size:10px;color:var(--muted);padding-top:2px;">
+          <span>${formatShortDate(s1[focusIdx].date)}</span>
+          <span>Target ${targetText}</span>
+        </div>
+      </div>
+      ${rangeControlsHtml}
+    `;
+    container.querySelectorAll('[data-chart-range]').forEach(btn => {
+      btn.onclick = () => { chartRange = btn.dataset.chartRange; hoverDayIdx = null; renderProgressChart(container); };
+    });
+    return;
+  }
+
+  const vis1 = s1.slice(startIdx, endIdx + 1);
+  const vis2 = s2.slice(startIdx, endIdx + 1);
+  const span = Math.max(1, endIdx - startIdx);
+
+  let minVal = isSteps ? 0 : Math.min(0, targetAt(startIdx));
+  let maxVal = Math.max(targetAt(endIdx), isSteps ? targetMax : 0);
+  [...vis1, ...vis2].forEach(pt => {
+    const a = rawOf(pt);
+    const b = avgOf(pt);
+    if (a !== null) { minVal = Math.min(minVal, a); maxVal = Math.max(maxVal, a); }
+    if (b !== null) { minVal = Math.min(minVal, b); maxVal = Math.max(maxVal, b); }
+  });
+  if (isSteps) {
+    minVal = 0;
+    maxVal = Math.ceil((maxVal + 1000) / 2000) * 2000;
+    if (maxVal < 4000) maxVal = 10000;
+  } else {
+    const pad = isPct ? 6 : 0.35;
+    minVal = Math.floor((minVal - (minVal < 0 ? pad : 0)) * (isPct ? 0.2 : 2)) / (isPct ? 0.2 : 2);
+    maxVal = Math.ceil((maxVal + pad) * (isPct ? 0.2 : 2)) / (isPct ? 0.2 : 2);
+    if (maxVal <= minVal) maxVal = minVal + (isPct ? 20 : 1);
+  }
 
   const W = 640, H = 128, padL = 38, padR = 10, padT = 10, padB = 22;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  const xOf = (i) => padL + (i / (TOTAL_DAYS - 1)) * plotW;
+  const xOf = (i) => padL + ((i - startIdx) / span) * plotW;
   const yOf = (v) => padT + (1 - (v - minVal) / (maxVal - minVal)) * plotH;
 
   let grid = '';
@@ -766,11 +852,23 @@ function renderProgressChart(container) {
     grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(229,193,153,0.10)" stroke-width="1" />
       <text x="${padL - 6}" y="${y + 3}" text-anchor="end" fill="#9D8F84" font-size="10">${fmtTick(v)}</text>`;
   }
+
   let xTicks = '';
-  for (let w = 0; w <= 9; w += 3) {
-    const i = Math.min(TOTAL_DAYS - 1, w === 0 ? 0 : w * 7 - 1);
-    xTicks += `<text x="${xOf(i)}" y="${H - 6}" text-anchor="${w === 0 ? 'start' : w === 9 ? 'end' : 'middle'}" fill="#9D8F84" font-size="10">${w === 0 ? 'Start' : `W${w}`}</text>`;
+  if (chartRange === 'week') {
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    for (let i = startIdx; i <= endIdx; i++) {
+      const dt = parseDateStr(s1[i].date);
+      const label = dayNames[dt.getDay()];
+      const anchor = i === startIdx ? 'start' : (i === endIdx ? 'end' : 'middle');
+      xTicks += `<text x="${xOf(i)}" y="${H - 6}" text-anchor="${anchor}" fill="${i === todayIdx ? '#E5C199' : '#9D8F84'}" font-size="10">${label}</text>`;
+    }
+  } else {
+    for (let w = 0; w <= 9; w += 3) {
+      const i = Math.min(TOTAL_DAYS - 1, w === 0 ? 0 : w * 7 - 1);
+      xTicks += `<text x="${xOf(i)}" y="${H - 6}" text-anchor="${w === 0 ? 'start' : w === 9 ? 'end' : 'middle'}" fill="#9D8F84" font-size="10">${w === 0 ? 'Start' : `W${w}`}</text>`;
+    }
   }
+
   const pathOf = (s) => s.reduce((d, p) => {
     const v = avgOf(p);
     return v === null ? d : `${d}${d ? 'L' : 'M'} ${xOf(p.idx).toFixed(1)} ${yOf(v).toFixed(1)} `;
@@ -778,31 +876,25 @@ function renderProgressChart(container) {
   const dotsOf = (s, color) => s.map(p => {
     const v = rawOf(p);
     if (v === null) return '';
-    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 4.2 : 2.3}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1" />`;
+    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 4.4 : (chartRange === 'week' ? 3.2 : 2.3)}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1" />`;
   }).join('');
 
-  const p1Path = pathOf(s1), p2Path = pathOf(s2);
-  const lastStepIdx = Math.max(
-    ...s1.filter(p => p.steps !== null).map(p => p.idx),
-    ...s2.filter(p => p.steps !== null).map(p => p.idx),
-    0
-  );
-  const infoIdx = hoverDayIdx !== null
-    ? hoverDayIdx
-    : (isSteps ? lastStepIdx : Math.max(getLastLoggedDayIdx('p1'), getLastLoggedDayIdx('p2'), 0));
+  const p1Path = pathOf(vis1), p2Path = pathOf(vis2);
+  const clampedHover = hoverDayIdx !== null && hoverDayIdx >= startIdx && hoverDayIdx <= endIdx ? hoverDayIdx : null;
+  const infoIdx = clampedHover !== null ? clampedHover : Math.max(startIdx, Math.min(endIdx, focusIdx));
   const d1 = s1[infoIdx], d2 = s2[infoIdx];
-  const targetY0 = isSteps ? yOf(targetMax) : yOf(0);
-  const targetY1 = yOf(targetMax);
+  const targetY0 = yOf(targetAt(startIdx));
+  const targetY1 = yOf(targetAt(endIdx));
 
   container.innerHTML = `
     <div class="chart-scroll">
-      <svg id="progress-svg" class="chart-svg" style="min-width:260px;" viewBox="0 0 ${W} ${H}" role="img" aria-label="Shared 9-week progress line graph">
+      <svg id="progress-svg" class="chart-svg" style="min-width:260px;" viewBox="0 0 ${W} ${H}" role="img" aria-label="Shared progress line graph">
         ${grid}${xTicks}
-        <path d="M ${xOf(0)} ${targetY0} L ${xOf(TOTAL_DAYS - 1)} ${targetY1}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
-        ${hoverDayIdx !== null ? `<line x1="${xOf(hoverDayIdx)}" y1="${padT}" x2="${xOf(hoverDayIdx)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.3)" stroke-width="1" stroke-dasharray="2 3" />` : ''}
+        <path d="M ${xOf(startIdx)} ${targetY0} L ${xOf(endIdx)} ${targetY1}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
+        ${clampedHover !== null ? `<line x1="${xOf(clampedHover)}" y1="${padT}" x2="${xOf(clampedHover)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.3)" stroke-width="1" stroke-dasharray="2 3" />` : ''}
         ${p1Path ? `<path d="${p1Path}" fill="none" stroke="${escapeHtml(u1.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
         ${p2Path ? `<path d="${p2Path}" fill="none" stroke="${escapeHtml(u2.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
-        ${dotsOf(s1, u1.color)}${dotsOf(s2, u2.color)}
+        ${dotsOf(vis1, u1.color)}${dotsOf(vis2, u2.color)}
         <rect id="chart-hit" x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="transparent" />
       </svg>
     </div>
@@ -821,6 +913,7 @@ function renderProgressChart(container) {
         </span>
       </div>
     </div>
+    ${rangeControlsHtml}
   `;
 
   const svg = container.querySelector('#progress-svg');
@@ -828,12 +921,15 @@ function renderProgressChart(container) {
   const move = (clientX) => {
     const r = svg.getBoundingClientRect();
     const t = Math.max(0, Math.min(1, (((clientX - r.left) / r.width) * W - padL) / plotW));
-    const idx = Math.round(t * (TOTAL_DAYS - 1));
+    const idx = startIdx + Math.round(t * span);
     if (idx !== hoverDayIdx) { hoverDayIdx = idx; renderProgressChart(container); }
   };
   hit.addEventListener('pointermove', (e) => move(e.clientX));
   hit.addEventListener('pointerdown', (e) => move(e.clientX));
   svg.addEventListener('pointerleave', () => { if (hoverDayIdx !== null) { hoverDayIdx = null; renderProgressChart(container); } });
+  container.querySelectorAll('[data-chart-range]').forEach(btn => {
+    btn.onclick = () => { chartRange = btn.dataset.chartRange; hoverDayIdx = null; renderProgressChart(container); };
+  });
 }
 
 // --- Views ---
