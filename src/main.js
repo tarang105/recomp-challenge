@@ -777,36 +777,145 @@ function renderProgressChart(container) {
 
   if (chartRange === 'day') {
     const d1 = s1[focusIdx], d2 = s2[focusIdx];
+    const log1 = getLog('p1', d1.date), log2 = getLog('p2', d2.date);
+    const isToday = d1.date === todayStr();
+    const nowHour = new Date().getHours();
+    const activeCutoff = isToday ? Math.max(1, Math.min(24, nowHour)) : 24;
     const tVal = +targetAt(focusIdx).toFixed(2);
-    const v1 = rawOf(d1) ?? avgOf(d1) ?? 0;
-    const v2 = rawOf(d2) ?? avgOf(d2) ?? 0;
-    const has1 = (rawOf(d1) ?? avgOf(d1)) !== null;
-    const has2 = (rawOf(d2) ?? avgOf(d2)) !== null;
-    const maxBar = Math.max(tVal, v1, v2, isSteps ? 8000 : (isPct ? 15 : 1)) * 1.15;
-    const pctOf = (v) => Math.max(0, Math.min(100, (v / maxBar) * 100));
-    const targetPctLine = pctOf(tVal);
-    const targetText = isSteps ? fmtStepsVal(tVal) : (isPct ? `${Math.round(tVal)}%` : `-${tVal.toFixed(1)}`);
+
+    // Typical active-hours weight distribution (0h..24h) for cumulative step curve when hourly buckets aren't synced yet
+    const hourlyWeights = [0, 0, 0, 0, 0, 0, 0.03, 0.06, 0.08, 0.06, 0.05, 0.07, 0.11, 0.09, 0.06, 0.06, 0.07, 0.09, 0.08, 0.05, 0.03, 0.01, 0, 0];
+
+    const buildDayCurve = (userId, pt, log, prevPt) => {
+      if (isSteps) {
+        const total = pt.steps;
+        if (total === null || total === undefined) return { points: [], estimated: false, hasData: false };
+        if (Array.isArray(log?.hourlySteps) && log.hourlySteps.length === 24) {
+          let sum = 0;
+          const pts = [{ h: 0, v: 0 }];
+          for (let h = 0; h < 24; h++) {
+            sum += Number(log.hourlySteps[h]) || 0;
+            if (h + 1 <= activeCutoff) pts.push({ h: h + 1, v: sum });
+          }
+          return { points: pts, estimated: false, hasData: true };
+        }
+        // Synthesize smooth cumulative climb reaching exact daily total at activeCutoff
+        const endH = isToday ? Math.max(8, nowHour) : 22;
+        let wSum = 0;
+        for (let h = 0; h < endH; h++) wSum += hourlyWeights[h];
+        if (wSum <= 0) wSum = 1;
+        let acc = 0;
+        const pts = [{ h: 0, v: 0 }];
+        for (let h = 0; h < 24; h++) {
+          if (h < endH) {
+            acc += hourlyWeights[h] / wSum;
+            pts.push({ h: h + 1, v: Math.round(total * Math.min(1, acc)) });
+          } else if (!isToday || h + 1 <= activeCutoff) {
+            pts.push({ h: h + 1, v: total });
+          }
+        }
+        return { points: pts, estimated: true, hasData: true };
+      } else {
+        const vNow = rawOf(pt) ?? avgOf(pt);
+        if (vNow === null || vNow === undefined) return { points: [], estimated: false, hasData: false };
+        const vPrev = prevPt ? (rawOf(prevPt) ?? avgOf(prevPt) ?? vNow) : vNow;
+        const weighHour = 8;
+        const pts = [];
+        for (let h = 0; h <= activeCutoff; h += 2) {
+          const v = h < weighHour ? vPrev : vNow;
+          pts.push({ h, v });
+        }
+        if (pts[pts.length - 1]?.h !== activeCutoff) pts.push({ h: activeCutoff, v: vNow });
+        return { points: pts, estimated: false, hasData: true };
+      }
+    };
+
+    const prev1 = focusIdx > 0 ? s1[focusIdx - 1] : null;
+    const prev2 = focusIdx > 0 ? s2[focusIdx - 1] : null;
+    const c1 = buildDayCurve('p1', d1, log1, prev1);
+    const c2 = buildDayCurve('p2', d2, log2, prev2);
+    const anyEstimated = c1.estimated || c2.estimated;
+
+    let minVal = isSteps ? 0 : Math.min(0, tVal);
+    let maxVal = Math.max(tVal, isSteps ? targetMax : 0);
+    [...c1.points, ...c2.points].forEach(p => {
+      minVal = Math.min(minVal, p.v);
+      maxVal = Math.max(maxVal, p.v);
+    });
+    if (isSteps) {
+      minVal = 0;
+      maxVal = Math.ceil((maxVal + 1000) / 2000) * 2000;
+      if (maxVal < 4000) maxVal = 10000;
+    } else {
+      const pad = isPct ? 6 : 0.35;
+      minVal = Math.floor((minVal - (minVal < 0 ? pad : 0)) * (isPct ? 0.2 : 2)) / (isPct ? 0.2 : 2);
+      maxVal = Math.ceil((maxVal + pad) * (isPct ? 0.2 : 2)) / (isPct ? 0.2 : 2);
+      if (maxVal <= minVal) maxVal = minVal + (isPct ? 20 : 1);
+    }
+
+    const W = 640, H = 128, padL = 38, padR = 10, padT = 10, padB = 22;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const xOfH = (h) => padL + (h / 24) * plotW;
+    const yOfV = (v) => padT + (1 - (v - minVal) / (maxVal - minVal)) * plotH;
+
+    let grid = '';
+    for (let i = 0; i <= 2; i++) {
+      const v = minVal + ((maxVal - minVal) / 2) * i;
+      const y = yOfV(v);
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(229,193,153,0.10)" stroke-width="1" />
+        <text x="${padL - 6}" y="${y + 3}" text-anchor="end" fill="#9D8F84" font-size="10">${fmtTick(v)}</text>`;
+    }
+    let xTicks = '';
+    [0, 6, 12, 18, 24].forEach(h => {
+      const anchor = h === 0 ? 'start' : (h === 24 ? 'end' : 'middle');
+      xTicks += `<text x="${xOfH(h)}" y="${H - 6}" text-anchor="${anchor}" fill="${isToday && Math.abs(h - nowHour) <= 2 ? '#E5C199' : '#9D8F84'}" font-size="10">${h}h</text>`;
+    });
+
+    const pathFor = (pts) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xOfH(p.h).toFixed(1)} ${yOfV(p.v).toFixed(1)}`).join(' ');
+    const areaFor = (pts) => {
+      if (!pts.length) return '';
+      const line = pathFor(pts);
+      return `${line} L ${xOfH(pts[pts.length - 1].h).toFixed(1)} ${yOfV(minVal).toFixed(1)} L ${xOfH(pts[0].h).toFixed(1)} ${yOfV(minVal).toFixed(1)} Z`;
+    };
+    const lastPt = (pts) => pts.length ? pts[pts.length - 1] : null;
+    const lp1 = lastPt(c1.points), lp2 = lastPt(c2.points);
+
+    const p1Path = pathFor(c1.points), p2Path = pathFor(c2.points);
+    const p1Area = isSteps ? areaFor(c1.points) : '';
+    const p2Area = isSteps ? areaFor(c2.points) : '';
+
+    const fmtDayVal = (val) => {
+      if (val === null || val === undefined) return '—';
+      if (isSteps) return fmtStepsVal(val);
+      return isPct ? `${val.toFixed ? val.toFixed(1) : val}%` : `-${Number(val).toFixed(1)}`;
+    };
 
     container.innerHTML = `
-      <div class="stack-sm" style="padding:10px 2px 6px;">
-        ${[[u1, d1, v1, has1], [u2, d2, v2, has2]].map(([u, d, v, has]) => `
-          <div class="stack-sm" style="gap:4px;">
-            <div class="row-between tabular-nums" style="font-size:11px;">
-              <span class="row-wrap" style="gap:5px;">
-                <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u.color)};"></span>
-                <span>${escapeHtml(u.name)}</span>
-              </span>
-              <strong>${has ? fmtRawPoint(d) : '—'}</strong>
-            </div>
-            <div style="position:relative;height:10px;border-radius:999px;background:rgba(229,193,153,0.10);overflow:hidden;">
-              <div style="width:${has ? pctOf(v) : 0}%;height:100%;border-radius:999px;background:${escapeHtml(u.color)};transition:width 0.25s ease;"></div>
-              <div style="position:absolute;left:${targetPctLine}%;top:0;bottom:0;width:1.5px;border-left:1.5px dashed rgba(255,255,255,0.45);"></div>
-            </div>
-          </div>
-        `).join('')}
-        <div class="row-between" style="font-size:10px;color:var(--muted);padding-top:2px;">
-          <span>${formatShortDate(s1[focusIdx].date)}</span>
-          <span>Target ${targetText}</span>
+      <div class="chart-scroll">
+        <svg id="progress-svg" class="chart-svg" style="min-width:260px;" viewBox="0 0 ${W} ${H}" role="img" aria-label="24-hour cumulative progress graph">
+          ${grid}${xTicks}
+          <path d="M ${xOfH(0)} ${yOfV(tVal)} L ${xOfH(24)} ${yOfV(tVal)}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
+          ${p1Area ? `<path d="${p1Area}" fill="${escapeHtml(u1.color)}" fill-opacity="0.12" />` : ''}
+          ${p2Area ? `<path d="${p2Area}" fill="${escapeHtml(u2.color)}" fill-opacity="0.12" />` : ''}
+          ${p1Path ? `<path d="${p1Path}" fill="none" stroke="${escapeHtml(u1.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${p2Path ? `<path d="${p2Path}" fill="none" stroke="${escapeHtml(u2.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${lp1 ? `<circle cx="${xOfH(lp1.h).toFixed(1)}" cy="${yOfV(lp1.v).toFixed(1)}" r="3.4" fill="${escapeHtml(u1.color)}" stroke="#110D0B" stroke-width="1.2" />` : ''}
+          ${lp2 ? `<circle cx="${xOfH(lp2.h).toFixed(1)}" cy="${yOfV(lp2.v).toFixed(1)}" r="3.4" fill="${escapeHtml(u2.color)}" stroke="#110D0B" stroke-width="1.2" />` : ''}
+        </svg>
+      </div>
+      <div class="row-between tabular-nums" style="font-size:11px;margin-top:4px;padding-top:5px;border-top:1px solid rgba(229,193,153,0.10);">
+        <span style="color:var(--muted);">0–24h${anyEstimated ? ' (est.)' : ''}</span>
+        <div class="row-wrap" style="gap:10px;">
+          <span class="row-wrap" style="gap:4px;">
+            <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u1.color)};"></span>
+            <span>${escapeHtml(u1.name)}</span>
+            <strong>${lp1 ? fmtDayVal(lp1.v) : '—'}</strong>
+          </span>
+          <span class="row-wrap" style="gap:4px;">
+            <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u2.color)};"></span>
+            <span>${escapeHtml(u2.name)}</span>
+            <strong>${lp2 ? fmtDayVal(lp2.v) : '—'}</strong>
+          </span>
         </div>
       </div>
       ${rangeControlsHtml}
