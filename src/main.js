@@ -1406,7 +1406,7 @@ function renderDashboard(root) {
 
   const dayNum = Math.min(TOTAL_DAYS, Math.max(1, diffDays(state.startDate, todayStr()) + 1));
   const weekNum = Math.min(state.durationWeeks, Math.ceil(dayNum / 7));
-  const heroImg = activeId === 'p1' ? './images/elisa.jpg?v=9' : './images/tarang.jpg?v=7';
+  const heroImg = activeId === 'p1' ? './images/elisa.jpg?v=10' : './images/tarang.jpg?v=7';
   const goalPct = Math.max(0, Math.min(100, Math.round(activeM.pct)));
   const todayDone = countHabitsDone(activeM.todayLog);
   const todayPct = getDayScorePct(activeId, todayStr());
