@@ -980,10 +980,6 @@ const NAV_ITEMS = [
 ];
 
 function renderChrome() {
-  const dayNum = Math.min(TOTAL_DAYS, Math.max(1, diffDays(state.startDate, todayStr()) + 1));
-  const phase = dayNum <= 21 ? 1 : dayNum <= 42 ? 2 : 3;
-  document.getElementById('header-day-label').textContent = `D${dayNum}/63 · P${phase}`;
-
   const pill = document.getElementById('sync-pill');
   pill.onclick = () => { activeTab = 'settings'; renderAll(); };
 
