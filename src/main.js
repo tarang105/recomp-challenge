@@ -455,18 +455,27 @@ function isCoreDayComplete(userId, dateStr) {
 function isDuoDayComplete(dateStr) {
   return isCoreDayComplete('p1', dateStr) && isCoreDayComplete('p2', dateStr);
 }
+function isChallengeDate(dateStr) {
+  return dateStr >= state.startDate && dateStr <= addDays(state.startDate, TOTAL_DAYS - 1);
+}
 function getStreak(userId) {
   let d = todayStr();
+  const maxEnd = addDays(state.startDate, TOTAL_DAYS - 1);
+  if (d > maxEnd) d = maxEnd;
+  if (d < state.startDate) return 0;
   if (!isDayComplete(userId, d)) d = addDays(d, -1);
   let streak = 0;
-  while (streak < TOTAL_DAYS && isDayComplete(userId, d)) { streak++; d = addDays(d, -1); }
+  while (streak < TOTAL_DAYS && d >= state.startDate && isDayComplete(userId, d)) { streak++; d = addDays(d, -1); }
   return streak;
 }
 function getDuoStreak() {
   let d = todayStr();
+  const maxEnd = addDays(state.startDate, TOTAL_DAYS - 1);
+  if (d > maxEnd) d = maxEnd;
+  if (d < state.startDate) return 0;
   if (!isDuoDayComplete(d)) d = addDays(d, -1);
   let streak = 0;
-  while (streak < TOTAL_DAYS && isDuoDayComplete(d)) { streak++; d = addDays(d, -1); }
+  while (streak < TOTAL_DAYS && d >= state.startDate && isDuoDayComplete(d)) { streak++; d = addDays(d, -1); }
   return streak;
 }
 function getDuoWeekStrip() {
@@ -478,14 +487,18 @@ function getDuoWeekStrip() {
   const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   return labels.map((label, i) => {
     const date = addDays(monStr, i);
-    const p1 = isCoreDayComplete('p1', date);
-    const p2 = isCoreDayComplete('p2', date);
-    const status = p1 && p2 ? 'both' : (p1 ? 'p1' : (p2 ? 'p2' : 'none'));
-    return { date, label, isToday: date === today, p1, p2, status };
+    const inChallenge = isChallengeDate(date);
+    const p1 = inChallenge && isCoreDayComplete('p1', date);
+    const p2 = inChallenge && isCoreDayComplete('p2', date);
+    const status = !inChallenge ? 'none' : (p1 && p2 ? 'both' : (p1 ? 'p1' : (p2 ? 'p2' : 'none')));
+    return { date, label, isToday: date === today, p1, p2, status, inChallenge };
   });
 }
 function getLatestWeight(userId) {
-  const dates = Object.keys(state.logs[userId] || {}).sort().reverse();
+  const dates = Object.keys(state.logs[userId] || {})
+    .filter(d => isChallengeDate(d))
+    .sort()
+    .reverse();
   for (const d of dates) {
     const w = state.logs[userId][d]?.weight;
     if (typeof w === 'number' && !Number.isNaN(w)) return { date: d, weight: w };
@@ -493,7 +506,10 @@ function getLatestWeight(userId) {
   return null;
 }
 function getPreviousWeight(userId, beforeDateStr) {
-  const dates = Object.keys(state.logs[userId] || {}).filter(d => d < beforeDateStr).sort().reverse();
+  const dates = Object.keys(state.logs[userId] || {})
+    .filter(d => d >= state.startDate && d < beforeDateStr)
+    .sort()
+    .reverse();
   for (const d of dates) {
     const w = state.logs[userId][d]?.weight;
     if (typeof w === 'number' && !Number.isNaN(w)) return { date: d, weight: w };
@@ -539,8 +555,9 @@ function computeUserMetrics(userId) {
   const elapsed = latest ? Math.max(1, diffDays(state.startDate, latest.date) + 1) : 0;
   const weeklyPace = elapsed >= 1 ? +((totalLost / elapsed) * 7).toFixed(2) : 0;
 
-  const stepVals = Object.values(state.logs[userId] || {})
-    .map(l => Number(l?.stepCount))
+  const stepVals = Object.entries(state.logs[userId] || {})
+    .filter(([d]) => isChallengeDate(d))
+    .map(([, l]) => Number(l?.stepCount))
     .filter(n => Number.isFinite(n) && n > 0);
   const stepsAvg = stepVals.length ? Math.round(stepVals.reduce((a, b) => a + b, 0) / stepVals.length) : null;
   const waist = computeWaistMetrics(userId);
