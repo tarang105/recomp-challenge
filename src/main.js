@@ -22,6 +22,111 @@ const PHASES = [
   { id: 2, title: 'Phase 2: Overload & Conditioning', subtitle: 'Progressive strength overload & steady cardio pace', weeks: [4, 5, 6] },
   { id: 3, title: 'Phase 3: Peak & Consolidation', subtitle: 'Maintain intensity, refine nutrition & finish strong', weeks: [7, 8, 9] }
 ];
+const MILESTONE_SEEN_KEY = 'recomp_duo_milestone_seen_v1';
+const STREAK_GIFT_IDEAS = [
+  { title: 'Cozy Dinner Date', desc: 'Celebrate together with two mains and a shared dessert or wine.' },
+  { title: '€50 Amazon Gift Card', desc: 'Pick something you both want or split €25 each on a fun treat.' },
+  { title: 'Specialty Coffee & Brunch', desc: 'Slow weekend brunch date with great coffee and pastries.' },
+  { title: 'Cinema Night + Snacks', desc: 'Movie tickets plus popcorn and drinks—phones on silent.' },
+  { title: 'Sushi / Ramen Feast Night', desc: 'Skip cooking and order your favorite takeout spread at home.' },
+  { title: 'Home Spa & Relax Kit', desc: 'Bath salts, candles, massage oil, or sheet masks for recovery.' },
+  { title: 'New Gym Gear (€50)', desc: 'Fresh workout socks, resistance bands, bottle, or lifting straps.' },
+  { title: 'Arcade / Bowling / Mini-Golf', desc: 'A playful date night out competing off the scale.' },
+  { title: 'Museum or Day-Trip Tickets', desc: 'Two tickets to an exhibit or a spontaneous nearby town trip.' },
+  { title: 'Chef Night at Home', desc: 'Buy premium ingredients and cook a restaurant-level meal together.' }
+];
+
+function getStreakMilestoneInfo(streak) {
+  if (streak >= 7 && streak % 7 === 0) {
+    const cycle = Math.floor(streak / 7);
+    const ideaIdx = (cycle - 1) % STREAK_GIFT_IDEAS.length;
+    return {
+      isGift: true,
+      kicker: `Fresh 7-Day Reward · Cycle #${cycle}`,
+      headline: `${streak} Days`,
+      message: 'Incredible consistency—both of you nailed a fresh 7-day Duo Streak! Time to claim your €50 reward together.',
+      ideaIdx
+    };
+  }
+  if (streak === 5) {
+    return {
+      isGift: false,
+      kicker: 'Milestone Unlocked',
+      headline: '5 Days',
+      message: 'Unstoppable momentum. Just 2 more locked-in days together to unlock your €50 reward!'
+    };
+  }
+  if (streak === 3) {
+    return {
+      isGift: false,
+      kicker: 'Milestone Unlocked',
+      headline: '3 Days',
+      message: 'Strong start! Three days in a row together—keep stacking wins toward your 7-day €50 reward.'
+    };
+  }
+  return null;
+}
+
+function showStreakMilestoneModal(streak, customIdeaIdx = null) {
+  const info = getStreakMilestoneInfo(streak);
+  if (!info) return;
+  const existing = document.querySelector('.milestone-backdrop');
+  if (existing) existing.remove();
+
+  let ideaIdx = customIdeaIdx !== null ? customIdeaIdx : (info.ideaIdx ?? 0);
+  const backdrop = document.createElement('div');
+  backdrop.className = 'milestone-backdrop';
+
+  const renderInner = () => {
+    const idea = STREAK_GIFT_IDEAS[ideaIdx % STREAK_GIFT_IDEAS.length];
+    backdrop.innerHTML = `
+      <div class="milestone-modal" role="dialog" aria-modal="true" aria-label="Duo Streak milestone">
+        <span class="milestone-kicker">${escapeHtml(info.kicker)}</span>
+        <div class="milestone-num">${escapeHtml(info.headline)}</div>
+        <p class="sub" style="font-size:13px;line-height:1.5;color:#DDD2C8;">${escapeHtml(info.message)}</p>
+        ${info.isGift ? `
+          <div class="milestone-gift">
+            <div class="milestone-gift-head">
+              <span>€50 Gift Suggestion</span>
+              <span>${(ideaIdx % STREAK_GIFT_IDEAS.length) + 1}/${STREAK_GIFT_IDEAS.length}</span>
+            </div>
+            <div class="milestone-gift-title">${escapeHtml(idea.title)}</div>
+            <div class="milestone-gift-desc">${escapeHtml(idea.desc)}</div>
+          </div>
+          <div class="row-wrap" style="justify-content:center;gap:8px;margin-top:2px;">
+            <button id="ms-next-idea" class="btn" style="flex:1;">Another €50 Idea</button>
+            <button id="ms-close" class="btn btn-primary" style="flex:1;background:var(--crema);color:#090605;">Claim &amp; Close</button>
+          </div>
+        ` : `
+          <button id="ms-close" class="btn btn-primary" style="width:100%;background:var(--crema);color:#090605;margin-top:4px;">Keep Going</button>
+        `}
+      </div>
+    `;
+    const closeBtn = backdrop.querySelector('#ms-close');
+    if (closeBtn) closeBtn.onclick = () => backdrop.remove();
+    const nextBtn = backdrop.querySelector('#ms-next-idea');
+    if (nextBtn) nextBtn.onclick = () => { ideaIdx = (ideaIdx + 1) % STREAK_GIFT_IDEAS.length; renderInner(); };
+  };
+
+  renderInner();
+  backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+  document.body.appendChild(backdrop);
+}
+
+function notifyDuoLockIn() {
+  const ds = getDuoStreak();
+  const info = getStreakMilestoneInfo(ds);
+  if (info) {
+    showToast(info.isGift ? `${ds}-day Duo Streak! €50 gift unlocked!` : `${ds}-day Duo Streak milestone!`);
+    const seenKey = `${state.startDate}:${ds}`;
+    if (localStorage.getItem(MILESTONE_SEEN_KEY) !== seenKey) {
+      localStorage.setItem(MILESTONE_SEEN_KEY, seenKey);
+      showStreakMilestoneModal(ds);
+    }
+  } else {
+    showToast(`Duo Streak locked! ${ds} ${ds === 1 ? 'day' : 'days'} together`);
+  }
+}
 
 // --- Date helpers ---
 function toDateStr(d) {
@@ -1332,6 +1437,14 @@ function renderDashboard(root) {
                 </div>
               `).join('')}
             </div>
+            ${(() => {
+              const info = getStreakMilestoneInfo(duoStreak);
+              const toNext = 7 - (duoStreak % 7);
+              const label = info?.isGift
+                ? '€50 Gift Ready'
+                : (info ? `${duoStreak}d Milestone` : `${toNext}d to €50`);
+              return `<button class="duo-reward-pill" data-open-reward="${info ? duoStreak : 7}">${label}</button>`;
+            })()}
           </div>
         </div>
 
@@ -1469,6 +1582,9 @@ function renderDashboard(root) {
   renderProgressChart(root.querySelector('#chart-mount'));
   root.querySelectorAll('[data-chart-mode]').forEach(b => b.onclick = () => { chartMode = b.dataset.chartMode; renderDashboard(root); });
   root.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { activeTab = b.dataset.goto; renderAll(); });
+  root.querySelectorAll('[data-open-reward]').forEach(b => b.onclick = () => {
+    showStreakMilestoneModal(Number(b.dataset.openReward) || 7);
+  });
   initHeroParallax(root.querySelector('#hero-parallax'));
 }
 
@@ -1825,8 +1941,7 @@ function renderCheckin(root) {
     persist();
     renderCheckin(root);
     if (!wasDuo && isDuoDayComplete(selectedDate)) {
-      const ds = getDuoStreak();
-      showToast(`Duo Streak locked! ${ds} ${ds === 1 ? 'day' : 'days'} together`);
+      notifyDuoLockIn();
     }
   });
   root.querySelectorAll('[data-workout-tag]').forEach(b => b.onclick = () => {
@@ -1843,8 +1958,7 @@ function renderCheckin(root) {
     persist();
     renderCheckin(root);
     if (!wasDuo && isDuoDayComplete(selectedDate)) {
-      const ds = getDuoStreak();
-      showToast(`Duo Streak locked! ${ds} ${ds === 1 ? 'day' : 'days'} together`);
+      notifyDuoLockIn();
     }
   });
   const si = root.querySelector('#steps-input');
@@ -1856,8 +1970,7 @@ function renderCheckin(root) {
     persist();
     renderCheckin(root);
     if (!wasDuo && isDuoDayComplete(selectedDate)) {
-      const ds = getDuoStreak();
-      showToast(`Duo Streak locked! ${ds} ${ds === 1 ? 'day' : 'days'} together`);
+      notifyDuoLockIn();
     }
   };
   root.querySelectorAll('[data-meal-status]').forEach(b => b.onclick = () => {
