@@ -1283,22 +1283,66 @@ function renderProgressChart(container) {
   const vis2 = s2.slice(startIdx, endIdx + 1);
   const span = Math.max(1, endIdx - startIdx);
 
-  // Cricket-worm cumulative total steps for Week & 9W modes
-  const buildCumSteps = (slice) => {
+  // 6 x 4-hour bucket weights (0-4h, 4-8h, 8-12h, 12-16h, 16-20h, 20-24h)
+  const BUCKETS_PER_DAY = 6;
+  const bucketWeights = [0.01, 0.08, 0.24, 0.30, 0.27, 0.10];
+  const nowHour = new Date().getHours();
+  const todayBucketEnd = Math.max(1, Math.min(BUCKETS_PER_DAY, Math.ceil(Math.max(1, nowHour) / 4)));
+
+  // Cricket-worm cumulative total steps for Week & 9W modes (6 timestamps per day)
+  const buildCumSteps = (userId, slice) => {
     let running = 0;
     let hasAny = false;
     const cutoff = Math.max(todayIdx, focusIdx);
-    return slice.map((p) => {
-      if (p.idx > cutoff) return { ...p, cumSteps: null };
-      if (p.steps !== null && p.steps > 0) {
-        running += p.steps;
+    const subPts = [];
+    const dayRows = slice.map((p) => {
+      if (p.idx > cutoff) return { ...p, cumSteps: null, endPos: p.idx };
+      const log = getLog(userId, p.date);
+      const daySteps = (p.steps !== null && p.steps > 0) ? p.steps : 0;
+      const isToday = p.idx === todayIdx;
+      const bucketsThisDay = isToday ? todayBucketEnd : BUCKETS_PER_DAY;
+      const prevTotal = running;
+
+      if (daySteps > 0) {
         hasAny = true;
+        const hasHourly = Array.isArray(log?.hourlySteps) && log.hourlySteps.length === 24;
+        const rawBlocks = hasHourly
+          ? Array.from({ length: BUCKETS_PER_DAY }, (_, b) => {
+              let s = 0;
+              for (let h = b * 4; h < b * 4 + 4; h++) s += Number(log.hourlySteps[h]) || 0;
+              return s;
+            })
+          : bucketWeights;
+        const activeSum = rawBlocks.slice(0, bucketsThisDay).reduce((a, b) => a + b, 0) || 1;
+        let dayAcc = 0;
+
+        for (let b = 0; b < bucketsThisDay; b++) {
+          dayAcc += rawBlocks[b] / activeSum;
+          const v = Math.round(prevTotal + daySteps * Math.min(1, dayAcc));
+          const xPos = p.idx === startIdx && b === 0
+            ? startIdx
+            : Math.min(endIdx, p.idx + (b + 1) / BUCKETS_PER_DAY - 1 / BUCKETS_PER_DAY);
+          subPts.push({ x: p.idx + (b + 1) / BUCKETS_PER_DAY - 1 / (BUCKETS_PER_DAY * 2), v, dayIdx: p.idx });
+        }
+        running = prevTotal + daySteps;
+      } else if (hasAny || isToday) {
+        for (let b = 0; b < bucketsThisDay; b++) {
+          subPts.push({ x: p.idx + (b + 1) / BUCKETS_PER_DAY - 1 / (BUCKETS_PER_DAY * 2), v: running, dayIdx: p.idx });
+        }
       }
-      return { ...p, cumSteps: hasAny || p.idx <= todayIdx ? running : null };
+
+      const endPos = isToday
+        ? Math.min(endIdx, p.idx + bucketsThisDay / BUCKETS_PER_DAY - 1 / (BUCKETS_PER_DAY * 2))
+        : p.idx;
+      return { ...p, cumSteps: hasAny || p.idx <= todayIdx ? running : null, endPos };
     });
+    return { dayRows, subPts };
   };
-  const cum1 = isSteps ? buildCumSteps(vis1) : vis1;
-  const cum2 = isSteps ? buildCumSteps(vis2) : vis2;
+
+  const worm1 = isSteps ? buildCumSteps('p1', vis1) : null;
+  const worm2 = isSteps ? buildCumSteps('p2', vis2) : null;
+  const cum1 = isSteps ? worm1.dayRows : vis1;
+  const cum2 = isSteps ? worm2.dayRows : vis2;
   const stepGoalMax = targetMax;
   const stepTargetAt = (idx) => ((idx - startIdx) + 1) * stepGoalMax;
 
@@ -1327,7 +1371,8 @@ function renderProgressChart(container) {
 
   const W = 640, H = 128, padL = 38, padR = 10, padT = 10, padB = 22;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  const xOf = (i) => padL + ((i - startIdx) / span) * plotW;
+  const xSpan = isSteps ? span + 1 : span;
+  const xOf = (i) => padL + ((i - startIdx) / xSpan) * plotW;
   const yOf = (v) => padT + (1 - (v - minVal) / (maxVal - minVal)) * plotH;
 
   let grid = '';
@@ -1344,8 +1389,9 @@ function renderProgressChart(container) {
     for (let i = startIdx; i <= endIdx; i++) {
       const dt = parseDateStr(s1[i].date);
       const label = dayNames[dt.getDay()];
-      const anchor = i === startIdx ? 'start' : (i === endIdx ? 'end' : 'middle');
-      xTicks += `<text x="${xOf(i)}" y="${H - 6}" text-anchor="${anchor}" fill="${i === todayIdx ? '#E5C199' : '#9D8F84'}" font-size="10">${label}</text>`;
+      const tx = isSteps ? xOf(i + 0.5) : xOf(i);
+      const anchor = !isSteps && i === startIdx ? 'start' : (!isSteps && i === endIdx ? 'end' : 'middle');
+      xTicks += `<text x="${tx}" y="${H - 6}" text-anchor="${anchor}" fill="${i === todayIdx ? '#E5C199' : '#9D8F84'}" font-size="10">${label}</text>`;
     }
   } else {
     for (let w = 0; w <= 9; w += 3) {
@@ -1354,32 +1400,38 @@ function renderProgressChart(container) {
     }
   }
 
-  const lineValOf = (p) => (isSteps ? p.cumSteps : avgOf(p));
-  const dotValOf = (p) => (isSteps ? p.cumSteps : rawOf(p));
+  const subPathOf = (pts) => {
+    if (!pts.length) return '';
+    const startPt = `M ${xOf(startIdx).toFixed(1)} ${yOf(0).toFixed(1)}`;
+    return `${startPt} ` + pts.map(p => `L ${xOf(p.x).toFixed(1)} ${yOf(p.v).toFixed(1)}`).join(' ');
+  };
+  const subAreaOf = (pts) => {
+    if (!pts.length) return '';
+    return `${subPathOf(pts)} L ${xOf(pts[pts.length - 1].x).toFixed(1)} ${yOf(0).toFixed(1)} L ${xOf(startIdx).toFixed(1)} ${yOf(0).toFixed(1)} Z`;
+  };
   const pathOf = (s) => s.reduce((d, p) => {
-    const v = lineValOf(p);
+    const v = avgOf(p);
     return v === null ? d : `${d}${d ? 'L' : 'M'} ${xOf(p.idx).toFixed(1)} ${yOf(v).toFixed(1)} `;
   }, '');
-  const areaOf = (s) => {
-    const pts = s.filter(p => lineValOf(p) !== null);
-    if (!pts.length) return '';
-    return `${pathOf(pts)} L ${xOf(pts[pts.length - 1].idx).toFixed(1)} ${yOf(0).toFixed(1)} L ${xOf(pts[0].idx).toFixed(1)} ${yOf(0).toFixed(1)} Z`;
-  };
   const dotsOf = (s, color) => s.map(p => {
-    const v = dotValOf(p);
+    const v = isSteps ? p.cumSteps : rawOf(p);
     if (v === null) return '';
-    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 4.4 : (chartRange === 'week' ? 3.2 : 2.1)}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1" />`;
+    const cx = isSteps ? xOf(p.idx === todayIdx ? p.endPos : Math.min(endIdx + 0.95, p.idx + 0.92)) : xOf(p.idx);
+    const r = hoverDayIdx === p.idx ? 4.2 : (chartRange === 'week' ? 2.8 : 1.7);
+    return `<circle cx="${cx.toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${r}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="0.9" />`;
   }).join('');
 
-  const p1Path = pathOf(cum1), p2Path = pathOf(cum2);
-  const p1Area = isSteps ? areaOf(cum1) : '';
-  const p2Area = isSteps ? areaOf(cum2) : '';
+  const p1Path = isSteps ? subPathOf(worm1.subPts) : pathOf(cum1);
+  const p2Path = isSteps ? subPathOf(worm2.subPts) : pathOf(cum2);
+  const p1Area = isSteps ? subAreaOf(worm1.subPts) : '';
+  const p2Area = isSteps ? subAreaOf(worm2.subPts) : '';
   const clampedHover = hoverDayIdx !== null && hoverDayIdx >= startIdx && hoverDayIdx <= endIdx ? hoverDayIdx : null;
   const infoIdx = clampedHover !== null ? clampedHover : Math.max(startIdx, Math.min(endIdx, focusIdx));
   const d1 = cum1[infoIdx - startIdx] || s1[infoIdx];
   const d2 = cum2[infoIdx - startIdx] || s2[infoIdx];
-  const targetY0 = isSteps ? yOf(stepTargetAt(startIdx)) : yOf(targetAt(startIdx));
+  const targetY0 = isSteps ? yOf(0) : yOf(targetAt(startIdx));
   const targetY1 = isSteps ? yOf(stepTargetAt(endIdx)) : yOf(targetAt(endIdx));
+  const targetX1 = isSteps ? xOf(endIdx + 1) : xOf(endIdx);
 
   const fmtFooterVal = (pt) => {
     if (isSteps) return pt.cumSteps !== null ? fmtStepsVal(pt.cumSteps) : '—';
@@ -1390,8 +1442,8 @@ function renderProgressChart(container) {
     <div class="chart-scroll">
       <svg id="progress-svg" class="chart-svg" style="min-width:260px;" viewBox="0 0 ${W} ${H}" role="img" aria-label="Shared progress line graph">
         ${grid}${xTicks}
-        <path d="M ${xOf(startIdx)} ${targetY0} L ${xOf(endIdx)} ${targetY1}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
-        ${clampedHover !== null ? `<line x1="${xOf(clampedHover)}" y1="${padT}" x2="${xOf(clampedHover)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.3)" stroke-width="1" stroke-dasharray="2 3" />` : ''}
+        <path d="M ${xOf(startIdx)} ${targetY0} L ${targetX1} ${targetY1}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
+        ${clampedHover !== null ? `<line x1="${xOf(isSteps ? clampedHover + 0.5 : clampedHover)}" y1="${padT}" x2="${xOf(isSteps ? clampedHover + 0.5 : clampedHover)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.3)" stroke-width="1" stroke-dasharray="2 3" />` : ''}
         ${p1Area ? `<path d="${p1Area}" fill="${escapeHtml(u1.color)}" fill-opacity="0.09" />` : ''}
         ${p2Area ? `<path d="${p2Area}" fill="${escapeHtml(u2.color)}" fill-opacity="0.09" />` : ''}
         ${p1Path ? `<path d="${p1Path}" fill="none" stroke="${escapeHtml(u1.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
@@ -1401,7 +1453,7 @@ function renderProgressChart(container) {
       </svg>
     </div>
     <div class="row-between tabular-nums" style="font-size:11px;margin-top:4px;padding-top:5px;border-top:1px solid rgba(229,193,153,0.10);">
-      <span style="color:var(--muted);">D${infoIdx + 1}${isSteps ? ' total' : ''}</span>
+      <span style="color:var(--muted);">D${infoIdx + 1}${isSteps ? ' total · 6/day' : ''}</span>
       <div class="row-wrap" style="gap:10px;">
         <span class="row-wrap" style="gap:4px;">
           <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u1.color)};"></span>
