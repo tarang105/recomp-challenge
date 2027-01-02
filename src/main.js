@@ -84,6 +84,14 @@ function getDuoMissedStreak() {
   return missed;
 }
 
+const ZERO_STREAK_QUOTES = [
+  '"We are what we repeatedly do. Excellence, then, is not an act, but a habit." — Aristotle',
+  '"Small daily improvements over time lead to stunning results." — Robin Sharma',
+  '"You do not rise to the level of your goals. You fall to the level of your systems." — James Clear',
+  '"Discipline is choosing between what you want now and what you want most." — Abraham Lincoln',
+  '"Day one or one day. You decide."'
+];
+
 function getActiveStreakEvent() {
   const ds = getDuoStreak();
   if (ds >= 7 && ds % 7 === 0) {
@@ -91,6 +99,7 @@ function getActiveStreakEvent() {
     const eventKey = `${state.startDate}:gift:${ds}`;
     return {
       type: 'gift',
+      autoShow: true,
       streak: ds,
       eventKey,
       kicker: `7-Day Reward Unlocked · Cycle #${cycle}`,
@@ -103,6 +112,7 @@ function getActiveStreakEvent() {
     const eventKey = `${state.startDate}:up:${ds}`;
     return {
       type: 'up',
+      autoShow: true,
       streak: ds,
       eventKey,
       kicker: '3-Day Duo Streak',
@@ -116,6 +126,7 @@ function getActiveStreakEvent() {
     const eventKey = `${state.startDate}:down:${missed}`;
     return {
       type: 'down',
+      autoShow: true,
       streak: -missed,
       eventKey,
       kicker: `${missed} Missed Days in a Row`,
@@ -124,13 +135,30 @@ function getActiveStreakEvent() {
       item: STREAK_PENALTIES[getPickedIndex(eventKey, STREAK_PENALTIES.length)]
     };
   }
+  if (ds === 0) {
+    const eventKey = `${state.startDate}:zero:${todayStr()}`;
+    return {
+      type: 'zero',
+      autoShow: false,
+      streak: 0,
+      eventKey,
+      kicker: 'Start Your Duo Streak',
+      headline: '0 DAYS',
+      message: `Both ${state.users.p1.name} and ${state.users.p2.name} must complete today's core goals (Workout or Steps + Protein or Calories) to lock in a day. Hit 3 days for a boost, and 7 straight days for a surprise €50 gift!`,
+      item: {
+        title: 'Daily Spark',
+        desc: ZERO_STREAK_QUOTES[getPickedIndex(eventKey, ZERO_STREAK_QUOTES.length)]
+      }
+    };
+  }
   return null;
 }
 
 const STREAK_EVENT_ICONS = {
   gift: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C9 3 12 8 12 8s3-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>',
   up: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>',
-  down: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>'
+  down: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>',
+  zero: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'
 };
 
 function showStreakEventModal(ev = null) {
@@ -140,6 +168,10 @@ function showStreakEventModal(ev = null) {
   if (existing) existing.remove();
 
   const isPenalty = event.type === 'down';
+  const isZero = event.type === 'zero';
+  const boxHead = isPenalty ? 'Negative Reward' : (isZero ? 'Motivation' : 'Your €50 Gift Voucher');
+  const btnLabel = isPenalty ? 'Accepted' : (event.type === 'gift' ? 'Claimed!' : (isZero ? "Let's Go" : 'Keep Going'));
+
   const backdrop = document.createElement('div');
   backdrop.className = 'milestone-backdrop';
   backdrop.innerHTML = `
@@ -155,13 +187,13 @@ function showStreakEventModal(ev = null) {
       ${event.item ? `
         <div class="milestone-gift ${isPenalty ? 'penalty' : ''}">
           <div class="milestone-gift-head">
-            <span>${isPenalty ? 'Negative Reward' : 'Your €50 Gift Voucher'}</span>
+            <span>${boxHead}</span>
           </div>
-          <div class="milestone-gift-title">${escapeHtml(event.item.title)}</div>
-          <div class="milestone-gift-desc">${escapeHtml(event.item.desc)}</div>
+          ${!isZero ? `<div class="milestone-gift-title">${escapeHtml(event.item.title)}</div>` : ''}
+          <div class="milestone-gift-desc" style="${isZero ? 'font-style:italic;color:#F5EFEA;' : ''}">${escapeHtml(event.item.desc)}</div>
         </div>
       ` : ''}
-      <button id="ms-close" class="btn btn-primary" style="width:100%;background:${isPenalty ? '#E8A194' : 'var(--crema)'};color:#090605;margin-top:4px;">${isPenalty ? 'Accepted' : (event.type === 'gift' ? 'Claimed!' : 'Keep Going')}</button>
+      <button id="ms-close" class="btn btn-primary" style="width:100%;background:${isPenalty ? '#E8A194' : 'var(--crema)'};color:#090605;margin-top:4px;">${btnLabel}</button>
     </div>
   `;
   backdrop.querySelector('#ms-close').onclick = () => backdrop.remove();
@@ -171,7 +203,7 @@ function showStreakEventModal(ev = null) {
 
 function maybeAutoShowStreakEvent() {
   const ev = getActiveStreakEvent();
-  if (!ev) return;
+  if (!ev || !ev.autoShow) return;
   try {
     const seen = JSON.parse(localStorage.getItem(MILESTONE_SEEN_KEY) || '{}');
     if (seen[ev.eventKey]) return;
@@ -1529,10 +1561,10 @@ function renderDashboard(root) {
       </div>
       <div class="hero-glare"></div>
 
-      <!-- Top Row: Compact Dot-Matrix Week Numeral + Goal Card -->
+      <!-- Top Row: Compact Dot-Matrix Day Numeral + Goal Card -->
       <div class="hero-top-row">
         <div class="hero-week-badge">
-          <span class="hero-week-num">${weekNum}</span>
+          <span class="hero-week-num">${dayNum}</span>
           <span class="hero-week-sub">W${weekNum} · ${escapeHtml(activeUser.name)}</span>
         </div>
 
@@ -1580,7 +1612,11 @@ function renderDashboard(root) {
               ${(() => {
                 const ev = getActiveStreakEvent();
                 if (!ev) return duoLockedToday ? '<span style="font-size:9px;color:#E5C199;">●</span>' : '';
-                const label = ev.type === 'gift' ? 'Open €50 gift voucher' : (ev.type === 'up' ? 'Open 3-day motivation' : 'Open negative reward');
+                const label = ev.type === 'gift'
+                  ? 'Open €50 gift voucher'
+                  : (ev.type === 'up'
+                    ? 'Open 3-day motivation'
+                    : (ev.type === 'zero' ? 'How to win Duo Streak' : 'Open negative reward'));
                 return `<button class="duo-status-icon-btn ${ev.type}" data-open-reward="1" title="${label}" aria-label="${label}">${STREAK_EVENT_ICONS[ev.type]}</button>`;
               })()}
             </div>
