@@ -1554,6 +1554,53 @@ button { cursor: pointer; }
 .duo-reward-pill:hover {
   border-color: rgba(229, 193, 153, 0.5);
 }
+.duo-status-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(229, 193, 153, 0.35);
+  background: rgba(229, 193, 153, 0.14);
+  color: #E5C199;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+  box-shadow: 0 0 12px rgba(229, 193, 153, 0.25);
+}
+.duo-status-icon-btn:hover { transform: scale(1.08); }
+.duo-status-icon-btn.gift {
+  background: linear-gradient(135deg, rgba(164, 119, 100, 0.35), rgba(94, 122, 112, 0.35));
+  border-color: rgba(229, 193, 153, 0.55);
+  color: #FFFDFB;
+  box-shadow: 0 0 14px rgba(164, 119, 100, 0.45);
+}
+.duo-status-icon-btn.up {
+  background: rgba(94, 122, 112, 0.28);
+  border-color: rgba(145, 190, 175, 0.5);
+  color: #B8DFD2;
+  box-shadow: 0 0 12px rgba(94, 122, 112, 0.4);
+}
+.duo-status-icon-btn.down {
+  background: rgba(212, 120, 100, 0.24);
+  border-color: rgba(232, 161, 148, 0.55);
+  color: #E8A194;
+  box-shadow: 0 0 12px rgba(212, 120, 100, 0.4);
+}
+.milestone-gift.penalty {
+  border-color: rgba(232, 161, 148, 0.35);
+  background: rgba(212, 120, 100, 0.10);
+}
+.milestone-gift.penalty .milestone-gift-head {
+  color: #E8A194;
+}
+.milestone-modal.penalty {
+  border-color: rgba(232, 161, 148, 0.35);
+  background:
+    radial-gradient(circle at 20% 0%, rgba(212, 120, 100, 0.18) 0%, transparent 55%),
+    #110D0B;
+}
 @keyframes milestoneFade {
   from { opacity: 0; transform: scale(0.97); }
   to { opacity: 1; transform: scale(1); }
