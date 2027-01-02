@@ -477,6 +477,24 @@ function computeBMI(weightKg, heightCm) {
   const category = bmi < 18.5 ? 'Under' : bmi < 25 ? 'Healthy' : bmi < 30 ? 'Over' : 'Obese';
   return { bmi, category };
 }
+function getWaistMap(userId) {
+  const u = state.users[userId];
+  if (!u.waistByWeek || typeof u.waistByWeek !== 'object') u.waistByWeek = {};
+  return u.waistByWeek;
+}
+function computeWaistMetrics(userId) {
+  const map = getWaistMap(userId);
+  const entries = [];
+  for (let w = 1; w <= state.durationWeeks; w++) {
+    const val = Number(map[w]);
+    if (Number.isFinite(val) && val > 0) entries.push({ week: w, value: +val.toFixed(1) });
+  }
+  const baseline = entries.find(e => e.week === 1)?.value ?? entries[0]?.value ?? null;
+  const latest = entries.length ? entries[entries.length - 1] : null;
+  const delta = latest && baseline !== null ? +(latest.value - baseline).toFixed(1) : null;
+  return { map, entries, baseline, latest, delta };
+}
+
 function computeUserMetrics(userId) {
   const u = state.users[userId];
   const latest = getLatestWeight(userId);
@@ -494,6 +512,7 @@ function computeUserMetrics(userId) {
     .map(l => Number(l?.stepCount))
     .filter(n => Number.isFinite(n) && n > 0);
   const stepsAvg = stepVals.length ? Math.round(stepVals.reduce((a, b) => a + b, 0) / stepVals.length) : null;
+  const waist = computeWaistMetrics(userId);
 
   return {
     latest,
@@ -506,6 +525,7 @@ function computeUserMetrics(userId) {
     pct,
     weeklyPace,
     stepsAvg,
+    waist,
     streak: getStreak(userId),
     todayLog: getLog(userId, todayStr())
   };
@@ -711,10 +731,85 @@ function renderChrome() {
 
 // --- Chart ---
 function renderProgressChart(container) {
-  const s1 = buildSeries('p1');
-  const s2 = buildSeries('p2');
   const u1 = state.users.p1;
   const u2 = state.users.p2;
+
+  if (chartMode === 'waist') {
+    const wm1 = computeWaistMetrics('p1');
+    const wm2 = computeWaistMetrics('p2');
+    const buildDeltaPts = (wm) => {
+      if (wm.baseline === null) return [];
+      return wm.entries.map(e => ({ w: e.week, val: e.value, delta: +(e.value - wm.baseline).toFixed(1) }));
+    };
+    const pts1 = buildDeltaPts(wm1);
+    const pts2 = buildDeltaPts(wm2);
+
+    let minVal = 0, maxVal = 0;
+    [...pts1, ...pts2].forEach(p => {
+      minVal = Math.min(minVal, p.delta);
+      maxVal = Math.max(maxVal, p.delta);
+    });
+    if (minVal === maxVal) { minVal = -2; maxVal = 0.5; }
+    else { minVal = Math.floor((minVal - 0.5) * 2) / 2; maxVal = Math.ceil((maxVal + 0.5) * 2) / 2; }
+
+    const W = 640, H = 128, padL = 38, padR = 10, padT = 10, padB = 22;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const xOfW = (w) => padL + ((w - 1) / Math.max(1, state.durationWeeks - 1)) * plotW;
+    const yOfV = (v) => padT + (1 - (v - minVal) / (maxVal - minVal)) * plotH;
+
+    let grid = '';
+    for (let i = 0; i <= 2; i++) {
+      const v = minVal + ((maxVal - minVal) / 2) * i;
+      const y = yOfV(v);
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(229,193,153,0.10)" stroke-width="1" />
+        <text x="${padL - 6}" y="${y + 3}" text-anchor="end" fill="#9D8F84" font-size="10">${v > 0 ? `+${v.toFixed(1)}` : v.toFixed(1)}</text>`;
+    }
+    let xTicks = '';
+    for (let w = 1; w <= state.durationWeeks; w += 2) {
+      const anchor = w === 1 ? 'start' : (w === state.durationWeeks ? 'end' : 'middle');
+      xTicks += `<text x="${xOfW(w)}" y="${H - 6}" text-anchor="${anchor}" fill="#9D8F84" font-size="10">W${w}</text>`;
+    }
+    const lineOf = (pts) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xOfW(p.w).toFixed(1)} ${yOfV(p.delta).toFixed(1)}`).join(' ');
+    const dotsOf = (pts, color) => pts.map(p => `<circle cx="${xOfW(p.w).toFixed(1)}" cy="${yOfV(p.delta).toFixed(1)}" r="3.4" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1.2" />`).join('');
+    const fmtLatest = (wm) => {
+      if (!wm.latest) return '—';
+      const d = wm.delta !== null ? ` (${wm.delta > 0 ? '+' : ''}${wm.delta})` : '';
+      return `${wm.latest.value}cm${d}`;
+    };
+
+    const p1Path = lineOf(pts1), p2Path = lineOf(pts2);
+    container.innerHTML = `
+      <div class="chart-scroll">
+        <svg class="chart-svg" style="min-width:260px;" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly waist delta graph">
+          ${grid}${xTicks}
+          <line x1="${padL}" y1="${yOfV(0)}" x2="${W - padR}" y2="${yOfV(0)}" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
+          ${p1Path ? `<path d="${p1Path}" fill="none" stroke="${escapeHtml(u1.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${p2Path ? `<path d="${p2Path}" fill="none" stroke="${escapeHtml(u2.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+          ${dotsOf(pts1, u1.color)}${dotsOf(pts2, u2.color)}
+          ${!pts1.length && !pts2.length ? `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#9D8F84" font-size="12">Log W1–W9 waist in Check-In</text>` : ''}
+        </svg>
+      </div>
+      <div class="row-between tabular-nums" style="font-size:11px;margin-top:4px;padding-top:5px;border-top:1px solid rgba(229,193,153,0.10);">
+        <span style="color:var(--muted);">Δ vs W1</span>
+        <div class="row-wrap" style="gap:10px;">
+          <span class="row-wrap" style="gap:4px;">
+            <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u1.color)};"></span>
+            <span>${escapeHtml(u1.name)}</span>
+            <strong>${fmtLatest(wm1)}</strong>
+          </span>
+          <span class="row-wrap" style="gap:4px;">
+            <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u2.color)};"></span>
+            <span>${escapeHtml(u2.name)}</span>
+            <strong>${fmtLatest(wm2)}</strong>
+          </span>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const s1 = buildSeries('p1');
+  const s2 = buildSeries('p2');
   const isPct = chartMode === 'percent';
   const isSteps = chartMode === 'steps';
   const targetMax = isSteps
@@ -1084,10 +1179,14 @@ function renderDashboard(root) {
   const vertTicks = Array.from({ length: 7 }, (_, i) => `<span class="${i === vertActive ? 'active' : ''}"></span>`).join('');
 
   root.innerHTML = `
-    <!-- Coffee-Lit Silhouette Hero HUD -->
-    <section class="hero-stage">
-      <img class="hero-bg-img" src="${heroImg}" alt="${escapeHtml(activeUser.name)} silhouette" />
-      <div class="hero-vignette"></div>
+    <!-- Coffee-Lit Silhouette Hero HUD (2.5D Parallax) -->
+    <div class="hero-perspective">
+    <section class="hero-stage" id="hero-parallax">
+      <div class="hero-bg-wrap">
+        <img class="hero-bg-img" src="${heroImg}" alt="${escapeHtml(activeUser.name)} silhouette" />
+        <div class="hero-vignette"></div>
+      </div>
+      <div class="hero-glare"></div>
 
       <!-- Top Row: Compact Dot-Matrix Week Numeral + Goal Card -->
       <div class="hero-top-row">
@@ -1153,6 +1252,10 @@ function renderDashboard(root) {
             <span>BMI</span>
             <strong class="dot-font" style="font-size:12px;color:var(--crema);">${activeM.bmi !== null ? activeM.bmi : '—'}</strong>
           </div>
+          <div class="row-between tabular-nums" style="font-size:10px;color:var(--muted);margin-top:3px;padding-top:3px;border-top:1px solid rgba(229,193,153,0.10);">
+            <span>Waist</span>
+            <strong class="dot-font" style="font-size:11px;color:${activeM.waist.delta !== null && activeM.waist.delta > 0 ? '#E8A194' : 'var(--crema)'};">${activeM.waist.latest ? `${activeM.waist.latest.value}${activeM.waist.delta !== null ? ` (${activeM.waist.delta > 0 ? '+' : ''}${activeM.waist.delta})` : ''}` : '—'}</strong>
+          </div>
         </div>
       </div>
 
@@ -1175,12 +1278,14 @@ function renderDashboard(root) {
           <div class="segmented">
             <button class="seg-btn ${chartMode === 'percent' ? 'active' : ''}" data-chart-mode="percent">%</button>
             <button class="seg-btn ${chartMode === 'kg' ? 'active' : ''}" data-chart-mode="kg">kg</button>
+            <button class="seg-btn ${chartMode === 'waist' ? 'active' : ''}" data-chart-mode="waist">Waist</button>
             <button class="seg-btn ${chartMode === 'steps' ? 'active' : ''}" data-chart-mode="steps">Steps</button>
           </div>
         </div>
         <div id="chart-mount"></div>
       </div>
     </section>
+    </div>
 
     ${!challengeCode ? `
       <div class="card row-between" style="border-style:dashed;">
@@ -1271,6 +1376,140 @@ function renderDashboard(root) {
   renderProgressChart(root.querySelector('#chart-mount'));
   root.querySelectorAll('[data-chart-mode]').forEach(b => b.onclick = () => { chartMode = b.dataset.chartMode; renderDashboard(root); });
   root.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { activeTab = b.dataset.goto; renderAll(); });
+  initHeroParallax(root.querySelector('#hero-parallax'));
+}
+
+let cleanupHeroParallax = null;
+function initHeroParallax(stage) {
+  if (cleanupHeroParallax) { cleanupHeroParallax(); cleanupHeroParallax = null; }
+  if (!stage) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  let targetRx = 0, targetRy = 0, curRx = 0, curRy = 0;
+  let targetGx = 50, targetGy = 30, targetGlare = 0, curGlare = 0;
+  let rafId = null;
+  let gyroActive = false;
+  let gyroBaseBeta = null, gyroBaseGamma = null;
+  let dragging = false;
+  let active = true;
+
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+  const tick = () => {
+    if (!active) return;
+    const ease = 0.085;
+    curRx += (targetRx - curRx) * ease;
+    curRy += (targetRy - curRy) * ease;
+    curGlare += (targetGlare - curGlare) * 0.1;
+
+    stage.style.setProperty('--rx', `${curRx.toFixed(3)}deg`);
+    stage.style.setProperty('--ry', `${curRy.toFixed(3)}deg`);
+    stage.style.setProperty('--px', `${(-curRy * 1.6).toFixed(2)}px`);
+    stage.style.setProperty('--py', `${(curRx * 1.4).toFixed(2)}px`);
+    stage.style.setProperty('--gx', `${targetGx.toFixed(1)}%`);
+    stage.style.setProperty('--gy', `${targetGy.toFixed(1)}%`);
+    stage.style.setProperty('--glare-op', curGlare.toFixed(3));
+
+    const moving = Math.abs(targetRx - curRx) > 0.01 || Math.abs(targetRy - curRy) > 0.01 || Math.abs(targetGlare - curGlare) > 0.005;
+    if (moving || dragging || gyroActive) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = null;
+    }
+  };
+  const wake = () => { if (active && !rafId) rafId = requestAnimationFrame(tick); };
+
+  const applyPointer = (clientX, clientY) => {
+    const r = stage.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const nx = clamp((clientX - r.left) / r.width, 0, 1);
+    const ny = clamp((clientY - r.top) / r.height, 0, 1);
+    targetRy = (nx - 0.5) * 11; // subtle ±5.5 deg
+    targetRx = (0.5 - ny) * 9;  // subtle ±4.5 deg
+    targetGx = nx * 100;
+    targetGy = ny * 100;
+    targetGlare = 1;
+    wake();
+  };
+
+  const reset = () => {
+    dragging = false;
+    if (!gyroActive) {
+      targetRx = 0;
+      targetRy = 0;
+    }
+    targetGlare = 0;
+    wake();
+  };
+
+  const onMouseMove = (e) => applyPointer(e.clientX, e.clientY);
+  const onPointerDown = (e) => {
+    if (e.pointerType === 'touch') {
+      dragging = true;
+      enableGyroIfNeeded();
+      applyPointer(e.clientX, e.clientY);
+    }
+  };
+  const onPointerMove = (e) => { if (dragging) applyPointer(e.clientX, e.clientY); };
+  const onPointerUp = () => { if (dragging) reset(); };
+
+  const onOrientation = (e) => {
+    if (e.beta === null || e.gamma === null || dragging) return;
+    gyroActive = true;
+    if (gyroBaseBeta === null || gyroBaseGamma === null) {
+      gyroBaseBeta = e.beta;
+      gyroBaseGamma = e.gamma;
+    }
+    const db = clamp(e.beta - gyroBaseBeta, -28, 28);
+    const dg = clamp(e.gamma - gyroBaseGamma, -28, 28);
+    targetRx = -(db / 28) * 5;
+    targetRy = (dg / 28) * 5.5;
+    targetGx = clamp(50 + (dg / 28) * 35, 10, 90);
+    targetGy = clamp(35 + (db / 28) * 30, 10, 90);
+    targetGlare = 0.65;
+    wake();
+  };
+
+  let gyroRequested = false;
+  const enableGyroIfNeeded = () => {
+    if (gyroRequested || typeof window.DeviceOrientationEvent === 'undefined') return;
+    gyroRequested = true;
+    if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+      window.DeviceOrientationEvent.requestPermission()
+        .then(state => {
+          if (state === 'granted' && active) {
+            window.addEventListener('deviceorientation', onOrientation, { passive: true });
+          }
+        })
+        .catch(() => { /* Permission denied — graceful fallback */ });
+    } else {
+      window.addEventListener('deviceorientation', onOrientation, { passive: true });
+    }
+  };
+
+  // Start gyroscope immediately on browsers that don't require explicit permission
+  if (typeof window.DeviceOrientationEvent !== 'undefined' && typeof window.DeviceOrientationEvent.requestPermission !== 'function') {
+    window.addEventListener('deviceorientation', onOrientation, { passive: true });
+  }
+
+  stage.addEventListener('mousemove', onMouseMove, { passive: true });
+  stage.addEventListener('mouseleave', reset, { passive: true });
+  stage.addEventListener('pointerdown', onPointerDown, { passive: true });
+  stage.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('pointerup', onPointerUp, { passive: true });
+  window.addEventListener('pointercancel', onPointerUp, { passive: true });
+
+  cleanupHeroParallax = () => {
+    active = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    stage.removeEventListener('mousemove', onMouseMove);
+    stage.removeEventListener('mouseleave', reset);
+    stage.removeEventListener('pointerdown', onPointerDown);
+    stage.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerUp);
+    window.removeEventListener('deviceorientation', onOrientation);
+  };
 }
 
 function renderCheckin(root) {
@@ -1285,6 +1524,8 @@ function renderCheckin(root) {
   const dPrev = curW !== null && prevW ? +(curW - prevW.weight).toFixed(2) : null;
   const dStart = curW !== null ? +(curW - u.startWeight).toFixed(2) : null;
   const dayNum = diffDays(state.startDate, selectedDate) + 1;
+  const currentWeek = Math.min(state.durationWeeks, Math.max(1, Math.ceil(Math.max(1, dayNum) / 7)));
+  const waistM = computeWaistMetrics(uid);
   const totalKcal = MEAL_KEYS.reduce((s, m) => s + (Number(log.meals[m.key]?.kcal) || 0), 0);
   const totalProt = MEAL_KEYS.reduce((s, m) => s + (Number(log.meals[m.key]?.protein) || 0), 0);
   const partnerId = uid === 'p1' ? 'p2' : 'p1';
@@ -1336,6 +1577,46 @@ function renderCheckin(root) {
         </div>
         <button id="save-weight" class="btn btn-primary" style="background:${escapeHtml(u.color)};padding:12px 16px;">Save Weight</button>
         ${curW !== null ? '<button id="clear-weight" class="btn" style="padding:12px;">Clear</button>' : ''}
+      </div>
+    </section>
+
+    <section class="card stack-md">
+      <div class="row-between">
+        <div>
+          <h3>Weekly Waist (cm)</h3>
+          <p class="sub">${escapeHtml(u.name)} · Weeks 1–${state.durationWeeks} · Δ from W1</p>
+        </div>
+        ${waistM.latest ? `<span class="badge" style="background:${waistM.delta !== null && waistM.delta <= 0 ? escapeHtml(u.color) : 'var(--card-solid)'};border-color:transparent;color:${waistM.delta !== null && waistM.delta <= 0 ? '#0A0A0B' : 'var(--crema)'};">
+          W${waistM.latest.week}: ${waistM.latest.value} cm${waistM.delta !== null ? ` (${waistM.delta > 0 ? '+' : ''}${waistM.delta})` : ''}
+        </span>` : '<span class="badge">W1 baseline</span>'}
+      </div>
+      <div class="waist-grid">
+        ${Array.from({ length: state.durationWeeks }, (_, i) => {
+          const w = i + 1;
+          const raw = waistM.map[w];
+          const val = raw !== undefined && raw !== null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null;
+          const delta = val !== null && waistM.baseline !== null ? +(val - waistM.baseline).toFixed(1) : null;
+          let deltaLabel = '';
+          let deltaCls = 'muted';
+          if (w === 1 && val !== null) {
+            deltaLabel = 'Base';
+          } else if (delta !== null) {
+            deltaLabel = `${delta > 0 ? '+' : ''}${delta.toFixed(1)}`;
+            deltaCls = delta > 0 ? 'pos' : '';
+          }
+          return `
+            <div class="waist-cell ${w === currentWeek ? 'current' : ''}">
+              <div class="waist-cell-head">
+                <span>W${w}</span>
+                <span class="waist-cell-delta ${deltaCls}">${deltaLabel}</span>
+              </div>
+              <div class="waist-input-wrap">
+                <input data-waist-week="${w}" type="number" step="0.1" inputmode="decimal" class="waist-input tabular-nums" placeholder="—" value="${val !== null ? val : ''}" aria-label="Week ${w} waist in cm" />
+                <span class="waist-input-unit">cm</span>
+              </div>
+            </div>
+          `;
+        }).join('')}
       </div>
     </section>
 
@@ -1448,6 +1729,22 @@ function renderCheckin(root) {
     log.meals[mk][f] = e.target.value;
     persist();
     if (f === 'kcal' || f === 'protein') renderCheckin(root);
+  });
+  root.querySelectorAll('[data-waist-week]').forEach(inp => inp.onchange = (e) => {
+    const wk = Number(inp.dataset.waistWeek);
+    const map = getWaistMap(uid);
+    const raw = e.target.value.trim();
+    if (raw === '') {
+      delete map[wk];
+    } else {
+      const num = parseFloat(raw);
+      if (Number.isNaN(num) || num <= 0) return showToast('Enter a valid waist in cm');
+      map[wk] = +num.toFixed(1);
+    }
+    saveLocalState();
+    pushChallengeConfig();
+    showToast(raw === '' ? `Cleared W${wk} waist` : `Saved W${wk} waist: ${map[wk]} cm`);
+    renderCheckin(root);
   });
 }
 
@@ -1763,6 +2060,10 @@ function renderSettings(root) {
 function renderAll() {
   renderChrome();
   const root = document.getElementById('app');
+  if (activeTab !== 'dashboard' && cleanupHeroParallax) {
+    cleanupHeroParallax();
+    cleanupHeroParallax = null;
+  }
   if (activeTab === 'dashboard') renderDashboard(root);
   else if (activeTab === 'checkin') renderCheckin(root);
   else if (activeTab === 'plan') renderPlan(root);
