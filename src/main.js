@@ -1634,46 +1634,6 @@ function renderCheckin(root) {
       </div>
     </section>
 
-    <section class="card stack-md">
-      <div class="row-between">
-        <div>
-          <h3>Weekly Waist (cm)</h3>
-          <p class="sub">${escapeHtml(u.name)} · Weeks 1–${state.durationWeeks} · Δ from W1</p>
-        </div>
-        ${waistM.latest ? `<span class="badge" style="background:${waistM.delta !== null && waistM.delta <= 0 ? escapeHtml(u.color) : 'var(--card-solid)'};border-color:transparent;color:${waistM.delta !== null && waistM.delta <= 0 ? '#0A0A0B' : 'var(--crema)'};">
-          W${waistM.latest.week}: ${waistM.latest.value} cm${waistM.delta !== null ? ` (${waistM.delta > 0 ? '+' : ''}${waistM.delta})` : ''}
-        </span>` : '<span class="badge">W1 baseline</span>'}
-      </div>
-      <div class="waist-grid">
-        ${Array.from({ length: state.durationWeeks }, (_, i) => {
-          const w = i + 1;
-          const raw = waistM.map[w];
-          const val = raw !== undefined && raw !== null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null;
-          const delta = val !== null && waistM.baseline !== null ? +(val - waistM.baseline).toFixed(1) : null;
-          let deltaLabel = '';
-          let deltaCls = 'muted';
-          if (w === 1 && val !== null) {
-            deltaLabel = 'Base';
-          } else if (delta !== null) {
-            deltaLabel = `${delta > 0 ? '+' : ''}${delta.toFixed(1)}`;
-            deltaCls = delta > 0 ? 'pos' : '';
-          }
-          return `
-            <div class="waist-cell ${w === currentWeek ? 'current' : ''}">
-              <div class="waist-cell-head">
-                <span>W${w}</span>
-                <span class="waist-cell-delta ${deltaCls}">${deltaLabel}</span>
-              </div>
-              <div class="waist-input-wrap">
-                <input data-waist-week="${w}" type="number" step="0.1" inputmode="decimal" class="waist-input tabular-nums" placeholder="—" value="${val !== null ? val : ''}" aria-label="Week ${w} waist in cm" />
-                <span class="waist-input-unit">cm</span>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </section>
-
     <section class="card stack-sm">
       <h3 style="margin-bottom:4px;">Daily Habits</h3>
       ${HABITS.map(h => {
@@ -1729,6 +1689,36 @@ function renderCheckin(root) {
         }).join('')}
       </div>
     </section>
+
+    ${(() => {
+      const raw = waistM.map[currentWeek];
+      const val = raw !== undefined && raw !== null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null;
+      const delta = val !== null && waistM.baseline !== null ? +(val - waistM.baseline).toFixed(1) : null;
+      let badgeText = currentWeek === 1 ? 'W1 baseline' : 'Δ vs W1';
+      if (val !== null) {
+        if (currentWeek === 1) badgeText = 'Baseline';
+        else if (delta !== null) badgeText = `${delta > 0 ? '+' : ''}${delta.toFixed(1)} cm vs W1`;
+      }
+      return `
+        <section class="card stack-md">
+          <div class="row-between">
+            <div>
+              <h3>Week ${currentWeek} Waist</h3>
+              <p class="sub">${escapeHtml(u.name)} · Weekly measurement (cm)</p>
+            </div>
+            <span class="badge tabular-nums" style="${val !== null && delta !== null && delta <= 0 ? `background:${escapeHtml(u.color)};border-color:transparent;color:#0A0A0B;` : ''}">${badgeText}</span>
+          </div>
+          <div class="row-wrap">
+            <div class="weight-wrap">
+              <input id="waist-input" type="number" step="0.1" inputmode="decimal" placeholder="${waistM.baseline ?? '84.5'}" value="${val !== null ? val : ''}" class="input input-lg tabular-nums" aria-label="Week ${currentWeek} waist in cm" />
+              <span class="weight-unit">cm</span>
+            </div>
+            <button id="save-waist" class="btn btn-primary" style="background:${escapeHtml(u.color)};padding:12px 16px;">Save Waist</button>
+            ${val !== null ? '<button id="clear-waist" class="btn" style="padding:12px;">Clear</button>' : ''}
+          </div>
+        </section>
+      `;
+    })()}
   `;
 
   const persist = () => { saveLocalState(); pushDailyLog(uid, selectedDate); };
@@ -1788,22 +1778,39 @@ function renderCheckin(root) {
     persist();
     if (f === 'kcal' || f === 'protein') renderCheckin(root);
   });
-  root.querySelectorAll('[data-waist-week]').forEach(inp => inp.onchange = (e) => {
-    const wk = Number(inp.dataset.waistWeek);
+  const saveWaist = () => {
+    const inp = root.querySelector('#waist-input');
+    if (!inp) return;
+    const raw = inp.value.trim();
     const map = getWaistMap(uid);
-    const raw = e.target.value.trim();
     if (raw === '') {
-      delete map[wk];
-    } else {
-      const num = parseFloat(raw);
-      if (Number.isNaN(num) || num <= 0) return showToast('Enter a valid waist in cm');
-      map[wk] = +num.toFixed(1);
+      delete map[currentWeek];
+      saveLocalState();
+      pushChallengeConfig();
+      showToast(`Cleared W${currentWeek} waist`);
+      renderCheckin(root);
+      return;
     }
+    const num = parseFloat(raw);
+    if (Number.isNaN(num) || num <= 0) return showToast('Enter a valid waist in cm');
+    map[currentWeek] = +num.toFixed(1);
     saveLocalState();
     pushChallengeConfig();
-    showToast(raw === '' ? `Cleared W${wk} waist` : `Saved W${wk} waist: ${map[wk]} cm`);
+    showToast(`Saved W${currentWeek} waist: ${map[currentWeek]} cm`);
     renderCheckin(root);
-  });
+  };
+  const saveWaistBtn = root.querySelector('#save-waist');
+  if (saveWaistBtn) saveWaistBtn.onclick = saveWaist;
+  const waistInp = root.querySelector('#waist-input');
+  if (waistInp) waistInp.onkeydown = (e) => { if (e.key === 'Enter') saveWaist(); };
+  const clearWaistBtn = root.querySelector('#clear-waist');
+  if (clearWaistBtn) clearWaistBtn.onclick = () => {
+    delete getWaistMap(uid)[currentWeek];
+    saveLocalState();
+    pushChallengeConfig();
+    showToast(`Cleared W${currentWeek} waist`);
+    renderCheckin(root);
+  };
 }
 
 function renderPlan(root) {
