@@ -1283,19 +1283,42 @@ function renderProgressChart(container) {
   const vis2 = s2.slice(startIdx, endIdx + 1);
   const span = Math.max(1, endIdx - startIdx);
 
+  // Cricket-worm cumulative total steps for Week & 9W modes
+  const buildCumSteps = (slice) => {
+    let running = 0;
+    let hasAny = false;
+    const cutoff = Math.max(todayIdx, focusIdx);
+    return slice.map((p) => {
+      if (p.idx > cutoff) return { ...p, cumSteps: null };
+      if (p.steps !== null && p.steps > 0) {
+        running += p.steps;
+        hasAny = true;
+      }
+      return { ...p, cumSteps: hasAny || p.idx <= todayIdx ? running : null };
+    });
+  };
+  const cum1 = isSteps ? buildCumSteps(vis1) : vis1;
+  const cum2 = isSteps ? buildCumSteps(vis2) : vis2;
+  const stepGoalMax = targetMax;
+  const stepTargetAt = (idx) => ((idx - startIdx) + 1) * stepGoalMax;
+
   let minVal = isSteps ? 0 : Math.min(0, targetAt(startIdx));
-  let maxVal = Math.max(targetAt(endIdx), isSteps ? targetMax : 0);
-  [...vis1, ...vis2].forEach(pt => {
-    const a = rawOf(pt);
-    const b = avgOf(pt);
-    if (a !== null) { minVal = Math.min(minVal, a); maxVal = Math.max(maxVal, a); }
-    if (b !== null) { minVal = Math.min(minVal, b); maxVal = Math.max(maxVal, b); }
-  });
+  let maxVal = isSteps ? stepTargetAt(endIdx) : Math.max(targetAt(endIdx), 0);
   if (isSteps) {
+    [...cum1, ...cum2].forEach(pt => {
+      if (pt.cumSteps !== null) maxVal = Math.max(maxVal, pt.cumSteps);
+    });
     minVal = 0;
-    maxVal = Math.ceil((maxVal + 1000) / 2000) * 2000;
-    if (maxVal < 4000) maxVal = 10000;
+    const stepRound = maxVal > 120000 ? 50000 : (maxVal > 30000 ? 10000 : 4000);
+    maxVal = Math.ceil((maxVal * 1.08) / stepRound) * stepRound;
+    if (maxVal < 10000) maxVal = 10000;
   } else {
+    [...vis1, ...vis2].forEach(pt => {
+      const a = rawOf(pt);
+      const b = avgOf(pt);
+      if (a !== null) { minVal = Math.min(minVal, a); maxVal = Math.max(maxVal, a); }
+      if (b !== null) { minVal = Math.min(minVal, b); maxVal = Math.max(maxVal, b); }
+    });
     const pad = isPct ? 6 : 0.35;
     minVal = Math.floor((minVal - (minVal < 0 ? pad : 0)) * (isPct ? 0.2 : 2)) / (isPct ? 0.2 : 2);
     maxVal = Math.ceil((maxVal + pad) * (isPct ? 0.2 : 2)) / (isPct ? 0.2 : 2);
@@ -1331,22 +1354,37 @@ function renderProgressChart(container) {
     }
   }
 
+  const lineValOf = (p) => (isSteps ? p.cumSteps : avgOf(p));
+  const dotValOf = (p) => (isSteps ? p.cumSteps : rawOf(p));
   const pathOf = (s) => s.reduce((d, p) => {
-    const v = avgOf(p);
+    const v = lineValOf(p);
     return v === null ? d : `${d}${d ? 'L' : 'M'} ${xOf(p.idx).toFixed(1)} ${yOf(v).toFixed(1)} `;
   }, '');
+  const areaOf = (s) => {
+    const pts = s.filter(p => lineValOf(p) !== null);
+    if (!pts.length) return '';
+    return `${pathOf(pts)} L ${xOf(pts[pts.length - 1].idx).toFixed(1)} ${yOf(0).toFixed(1)} L ${xOf(pts[0].idx).toFixed(1)} ${yOf(0).toFixed(1)} Z`;
+  };
   const dotsOf = (s, color) => s.map(p => {
-    const v = rawOf(p);
+    const v = dotValOf(p);
     if (v === null) return '';
-    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 4.4 : (chartRange === 'week' ? 3.2 : 2.3)}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1" />`;
+    return `<circle cx="${xOf(p.idx).toFixed(1)}" cy="${yOf(v).toFixed(1)}" r="${hoverDayIdx === p.idx ? 4.4 : (chartRange === 'week' ? 3.2 : 2.1)}" fill="${escapeHtml(color)}" stroke="#110D0B" stroke-width="1" />`;
   }).join('');
 
-  const p1Path = pathOf(vis1), p2Path = pathOf(vis2);
+  const p1Path = pathOf(cum1), p2Path = pathOf(cum2);
+  const p1Area = isSteps ? areaOf(cum1) : '';
+  const p2Area = isSteps ? areaOf(cum2) : '';
   const clampedHover = hoverDayIdx !== null && hoverDayIdx >= startIdx && hoverDayIdx <= endIdx ? hoverDayIdx : null;
   const infoIdx = clampedHover !== null ? clampedHover : Math.max(startIdx, Math.min(endIdx, focusIdx));
-  const d1 = s1[infoIdx], d2 = s2[infoIdx];
-  const targetY0 = yOf(targetAt(startIdx));
-  const targetY1 = yOf(targetAt(endIdx));
+  const d1 = cum1[infoIdx - startIdx] || s1[infoIdx];
+  const d2 = cum2[infoIdx - startIdx] || s2[infoIdx];
+  const targetY0 = isSteps ? yOf(stepTargetAt(startIdx)) : yOf(targetAt(startIdx));
+  const targetY1 = isSteps ? yOf(stepTargetAt(endIdx)) : yOf(targetAt(endIdx));
+
+  const fmtFooterVal = (pt) => {
+    if (isSteps) return pt.cumSteps !== null ? fmtStepsVal(pt.cumSteps) : '—';
+    return fmtPoint(pt);
+  };
 
   container.innerHTML = `
     <div class="chart-scroll">
@@ -1354,24 +1392,26 @@ function renderProgressChart(container) {
         ${grid}${xTicks}
         <path d="M ${xOf(startIdx)} ${targetY0} L ${xOf(endIdx)} ${targetY1}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-dasharray="4 4" />
         ${clampedHover !== null ? `<line x1="${xOf(clampedHover)}" y1="${padT}" x2="${xOf(clampedHover)}" y2="${padT + plotH}" stroke="rgba(255,255,255,0.3)" stroke-width="1" stroke-dasharray="2 3" />` : ''}
+        ${p1Area ? `<path d="${p1Area}" fill="${escapeHtml(u1.color)}" fill-opacity="0.09" />` : ''}
+        ${p2Area ? `<path d="${p2Area}" fill="${escapeHtml(u2.color)}" fill-opacity="0.09" />` : ''}
         ${p1Path ? `<path d="${p1Path}" fill="none" stroke="${escapeHtml(u1.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
         ${p2Path ? `<path d="${p2Path}" fill="none" stroke="${escapeHtml(u2.color)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
-        ${dotsOf(vis1, u1.color)}${dotsOf(vis2, u2.color)}
+        ${dotsOf(cum1, u1.color)}${dotsOf(cum2, u2.color)}
         <rect id="chart-hit" x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" fill="transparent" />
       </svg>
     </div>
     <div class="row-between tabular-nums" style="font-size:11px;margin-top:4px;padding-top:5px;border-top:1px solid rgba(229,193,153,0.10);">
-      <span style="color:var(--muted);">D${infoIdx + 1}</span>
+      <span style="color:var(--muted);">D${infoIdx + 1}${isSteps ? ' total' : ''}</span>
       <div class="row-wrap" style="gap:10px;">
         <span class="row-wrap" style="gap:4px;">
           <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u1.color)};"></span>
           <span>${escapeHtml(u1.name)}</span>
-          <strong>${fmtPoint(d1)}</strong>
+          <strong>${fmtFooterVal(d1)}</strong>
         </span>
         <span class="row-wrap" style="gap:4px;">
           <span class="dot filled" style="width:7px;height:7px;background:${escapeHtml(u2.color)};"></span>
           <span>${escapeHtml(u2.name)}</span>
-          <strong>${fmtPoint(d2)}</strong>
+          <strong>${fmtFooterVal(d2)}</strong>
         </span>
       </div>
     </div>
