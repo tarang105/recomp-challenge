@@ -318,7 +318,7 @@ button { cursor: pointer; }
   opacity: 1;
   filter: contrast(1.04) brightness(1.04);
   pointer-events: none;
-  transform: scale(1.055) translate3d(var(--px, 0px), var(--py, 0px), 0);
+  transform: scale(1.085) translate3d(var(--px, 0px), var(--py, 0px), 0);
   will-change: transform;
   transition: opacity 0.35s ease;
 }
@@ -453,11 +453,11 @@ button { cursor: pointer; }
 }
 
 /* Layered 2.5D Z-depth for floating HUD elements */
-.hero-week-badge { transform: translateZ(30px); }
-.hero-top-row > .hud-card { transform: translateZ(38px); }
-.hud-left-col > .hud-card:first-child { transform: translateZ(44px); }
-.hud-left-col > .hud-card:last-child { transform: translateZ(34px); }
-.hud-mid-row > .hud-card { transform: translateZ(48px); }
+.hero-week-badge { transform: translateZ(46px); }
+.hero-top-row > .hud-card { transform: translateZ(58px); }
+.hud-left-col > .hud-card:first-child { transform: translateZ(68px); }
+.hud-left-col > .hud-card:last-child { transform: translateZ(54px); }
+.hud-mid-row > .hud-card { transform: translateZ(72px); }
 
 @media (min-width: 640px) {
   .hero-stage {
@@ -480,14 +480,14 @@ button { cursor: pointer; }
   justify-content: space-between;
   gap: 10px;
   padding: 9px 13px;
-  transform: translateZ(26px);
+  transform: translateZ(40px);
 }
 
 .hud-progress-card {
   margin-top: 10px;
   width: 100%;
   padding: 10px 12px;
-  transform: translateZ(18px);
+  transform: translateZ(28px);
 }
 .hud-progress-card .section-head {
   margin-bottom: 6px;

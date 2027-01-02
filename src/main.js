@@ -1451,15 +1451,15 @@ function initHeroParallax(stage) {
 
   const tick = () => {
     if (!active) return;
-    const ease = 0.085;
+    const ease = 0.1;
     curRx += (targetRx - curRx) * ease;
     curRy += (targetRy - curRy) * ease;
-    curGlare += (targetGlare - curGlare) * 0.1;
+    curGlare += (targetGlare - curGlare) * 0.12;
 
     stage.style.setProperty('--rx', `${curRx.toFixed(3)}deg`);
     stage.style.setProperty('--ry', `${curRy.toFixed(3)}deg`);
-    stage.style.setProperty('--px', `${(-curRy * 1.6).toFixed(2)}px`);
-    stage.style.setProperty('--py', `${(curRx * 1.4).toFixed(2)}px`);
+    stage.style.setProperty('--px', `${(-curRy * 2.5).toFixed(2)}px`);
+    stage.style.setProperty('--py', `${(curRx * 2.2).toFixed(2)}px`);
     stage.style.setProperty('--gx', `${targetGx.toFixed(1)}%`);
     stage.style.setProperty('--gy', `${targetGy.toFixed(1)}%`);
     stage.style.setProperty('--glare-op', curGlare.toFixed(3));
@@ -1478,8 +1478,8 @@ function initHeroParallax(stage) {
     if (!r.width || !r.height) return;
     const nx = clamp((clientX - r.left) / r.width, 0, 1);
     const ny = clamp((clientY - r.top) / r.height, 0, 1);
-    targetRy = (nx - 0.5) * 11; // subtle ±5.5 deg
-    targetRx = (0.5 - ny) * 9;  // subtle ±4.5 deg
+    targetRy = (nx - 0.5) * 15;   // ±7.5 deg
+    targetRx = (0.5 - ny) * 12.5; // ±6.25 deg
     targetGx = nx * 100;
     targetGy = ny * 100;
     targetGlare = 1;
@@ -1514,13 +1514,13 @@ function initHeroParallax(stage) {
       gyroBaseBeta = e.beta;
       gyroBaseGamma = e.gamma;
     }
-    const db = clamp(e.beta - gyroBaseBeta, -28, 28);
-    const dg = clamp(e.gamma - gyroBaseGamma, -28, 28);
-    targetRx = -(db / 28) * 5;
-    targetRy = (dg / 28) * 5.5;
-    targetGx = clamp(50 + (dg / 28) * 35, 10, 90);
-    targetGy = clamp(35 + (db / 28) * 30, 10, 90);
-    targetGlare = 0.65;
+    const db = clamp(e.beta - gyroBaseBeta, -26, 26);
+    const dg = clamp(e.gamma - gyroBaseGamma, -26, 26);
+    targetRx = -(db / 26) * 7;
+    targetRy = (dg / 26) * 7.8;
+    targetGx = clamp(50 + (dg / 26) * 38, 10, 90);
+    targetGy = clamp(35 + (db / 26) * 34, 10, 90);
+    targetGlare = 0.72;
     wake();
   };
 
