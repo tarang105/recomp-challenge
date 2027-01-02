@@ -446,12 +446,43 @@ function countHabitsDone(log) {
 function isDayComplete(userId, dateStr) {
   return countHabitsDone(getLog(userId, dateStr)) === HABITS.length;
 }
+function isCoreDayComplete(userId, dateStr) {
+  const h = getLog(userId, dateStr)?.habits || {};
+  const moveOk = !!(h.workout || h.steps);
+  const dietOk = !!(h.protein || h.calories);
+  return moveOk && dietOk;
+}
+function isDuoDayComplete(dateStr) {
+  return isCoreDayComplete('p1', dateStr) && isCoreDayComplete('p2', dateStr);
+}
 function getStreak(userId) {
   let d = todayStr();
   if (!isDayComplete(userId, d)) d = addDays(d, -1);
   let streak = 0;
   while (streak < TOTAL_DAYS && isDayComplete(userId, d)) { streak++; d = addDays(d, -1); }
   return streak;
+}
+function getDuoStreak() {
+  let d = todayStr();
+  if (!isDuoDayComplete(d)) d = addDays(d, -1);
+  let streak = 0;
+  while (streak < TOTAL_DAYS && isDuoDayComplete(d)) { streak++; d = addDays(d, -1); }
+  return streak;
+}
+function getDuoWeekStrip() {
+  const today = todayStr();
+  const dt = parseDateStr(today);
+  // Monday-based index (Mon=0..Sun=6)
+  const monOffset = (dt.getDay() + 6) % 7;
+  const monStr = addDays(today, -monOffset);
+  const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  return labels.map((label, i) => {
+    const date = addDays(monStr, i);
+    const p1 = isCoreDayComplete('p1', date);
+    const p2 = isCoreDayComplete('p2', date);
+    const status = p1 && p2 ? 'both' : (p1 ? 'p1' : (p2 ? 'p2' : 'none'));
+    return { date, label, isToday: date === today, p1, p2, status };
+  });
 }
 function getLatestWeight(userId) {
   const dates = Object.keys(state.logs[userId] || {}).sort().reverse();
@@ -1152,20 +1183,11 @@ function renderDashboard(root) {
   const goalPct = Math.max(0, Math.min(100, Math.round(activeM.pct)));
   const todayDone = countHabitsDone(activeM.todayLog);
   const todayPct = Math.round((todayDone / HABITS.length) * 100);
-  const streakPct = Math.min(100, Math.round((activeM.streak / 14) * 100));
-
-  // Build radial tick ring SVG for Streak HUD card
-  const totalTicks = 28;
-  const litTicks = Math.round((streakPct / 100) * totalTicks);
-  const radialTicks = Array.from({ length: totalTicks }, (_, i) => {
-    const angle = (i / totalTicks) * 360 - 90;
-    const rad = (angle * Math.PI) / 180;
-    const r1 = 22, r2 = i < litTicks ? 27 : 25.5;
-    const x1 = 29 + r1 * Math.cos(rad), y1 = 29 + r1 * Math.sin(rad);
-    const x2 = 29 + r2 * Math.cos(rad), y2 = 29 + r2 * Math.sin(rad);
-    const stroke = i < litTicks ? '#E5C199' : 'rgba(229,193,153,0.18)';
-    return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${i < litTicks ? 1.7 : 1}" stroke-linecap="round" />`;
-  }).join('');
+  const duoStreak = getDuoStreak();
+  const p1CoreToday = isCoreDayComplete('p1', todayStr());
+  const p2CoreToday = isCoreDayComplete('p2', todayStr());
+  const duoLockedToday = p1CoreToday && p2CoreToday;
+  const duoWeek = getDuoWeekStrip();
 
   // Build horizontal ruler ticks for Weight Lost HUD card
   const rulerPos = Math.max(0, Math.min(12, Math.round((Math.max(0, activeM.totalLost) / Math.max(0.5, state.targetLossKg)) * 12)));
@@ -1233,11 +1255,26 @@ function renderDashboard(root) {
             </div>
           </div>
 
-          <div class="hud-card">
-            <div class="hud-title"><span>Streak</span></div>
-            <div class="hud-ring-wrap">
-              <svg viewBox="0 0 58 58">${radialTicks}</svg>
-              <span class="hud-val" style="font-size:18px;">${activeM.streak}</span>
+          <div class="hud-card duo-streak-card ${duoLockedToday ? 'locked' : ''}">
+            <div class="hud-title">
+              <span>Duo Streak</span>
+              ${duoLockedToday ? '<span style="font-size:9px;color:#E5C199;">●</span>' : ''}
+            </div>
+            <div class="duo-count-row">
+              <span class="hud-val" style="font-size:21px;">${duoStreak}</span>
+              <span class="hud-unit" style="font-size:9px;letter-spacing:0.06em;">${duoStreak === 1 ? 'DAY' : 'DAYS'}</span>
+            </div>
+            <div class="duo-indicators">
+              <span class="duo-ind p1 ${p1CoreToday ? 'on' : ''}"><span class="duo-ind-dot"></span>${escapeHtml(u1.name.slice(0, 5))}</span>
+              <span class="duo-ind p2 ${p2CoreToday ? 'on' : ''}"><span class="duo-ind-dot"></span>${escapeHtml(u2.name.slice(0, 6))}</span>
+            </div>
+            <div class="duo-week-strip" aria-label="Weekly Duo Streak progress">
+              ${duoWeek.map(d => `
+                <div class="duo-day-col ${d.isToday ? 'today' : ''}">
+                  <span class="duo-day-dot ${d.status}"></span>
+                  <span class="duo-day-lbl">${d.label}</span>
+                </div>
+              `).join('')}
             </div>
           </div>
         </div>
@@ -1697,12 +1734,16 @@ function renderCheckin(root) {
   if (clr) clr.onclick = () => { log.weight = null; persist(); renderCheckin(root); };
 
   root.querySelectorAll('[data-toggle-habit]').forEach(b => b.onclick = () => {
+    const wasDuo = isDuoDayComplete(selectedDate);
     const k = b.dataset.toggleHabit;
     log.habits[k] = !log.habits[k];
     if (k === 'workout' && !log.habits.workout) log.habits.workoutTag = '';
     persist();
     renderCheckin(root);
-    if (isDayComplete(uid, selectedDate) && isDayComplete(partnerId, selectedDate)) showToast('Both partners completed today!');
+    if (!wasDuo && isDuoDayComplete(selectedDate)) {
+      const ds = getDuoStreak();
+      showToast(`Duo Streak locked! ${ds} ${ds === 1 ? 'day' : 'days'} together`);
+    }
   });
   root.querySelectorAll('[data-workout-tag]').forEach(b => b.onclick = () => {
     log.habits.workoutTag = b.dataset.workoutTag;
@@ -2070,7 +2111,55 @@ function renderAll() {
   else renderSettings(root);
 }
 
-// Initial render + auto-connect if code is stored or in URL
+function showLaunchSplash() {
+  const dayNum = Math.min(TOTAL_DAYS, Math.max(1, diffDays(state.startDate, todayStr()) + 1));
+  const daysLeft = Math.max(0, TOTAL_DAYS - dayNum);
+  const progressPct = Math.round((dayNum / TOTAL_DAYS) * 100);
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const overlay = document.createElement('div');
+  overlay.className = 'splash-overlay';
+  overlay.setAttribute('aria-label', 'RECOMP 9W loading screen');
+  overlay.innerHTML = `
+    <div class="splash-logo-wrap">
+      <img class="splash-logo-img" src="./assets/logo-anim.gif" alt="RECOMP 9W logo" />
+      <div class="splash-logo-fallback" style="display:none;" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#090605" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12h4l3-7 4 14 3-7h4"/>
+        </svg>
+      </div>
+    </div>
+    <div class="splash-count">${daysLeft} ${daysLeft === 1 ? 'DAY' : 'DAYS'} LEFT</div>
+    <div class="splash-progress-wrap">
+      <div class="splash-progress-track">
+        <div class="splash-progress-fill" style="width:${progressPct}%;"></div>
+      </div>
+      <div class="splash-progress-meta">
+        <span>D${dayNum} / ${TOTAL_DAYS}</span>
+        <span>D${TOTAL_DAYS} / ${TOTAL_DAYS}</span>
+      </div>
+    </div>
+  `;
+
+  const img = overlay.querySelector('.splash-logo-img');
+  const fallback = overlay.querySelector('.splash-logo-fallback');
+  if (img && fallback) {
+    img.onerror = () => {
+      img.style.display = 'none';
+      fallback.style.display = 'flex';
+    };
+  }
+
+  document.body.appendChild(overlay);
+  const holdMs = reduced ? 600 : 1900;
+  setTimeout(() => {
+    overlay.classList.add('exit');
+    setTimeout(() => overlay.remove(), reduced ? 220 : 520);
+  }, holdMs);
+}
+
+// Initial render + launch splash + auto-connect if code is stored or in URL
+showLaunchSplash();
 renderAll();
 const _ghResult = new URLSearchParams(window.location.search).get('google_health');
 if (_ghResult === 'connected') showToast('Google Health connected & synced!');
