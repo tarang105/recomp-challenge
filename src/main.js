@@ -3,7 +3,8 @@ import { getSupabase, EDGE_FUNCTION_URL, GOOGLE_HEALTH_SYNC_URL } from './supaba
 const STORAGE_KEY = 'recomp_duo_v2';
 const CODE_KEY = 'recomp_duo_code_v2';
 const TOTAL_DAYS = 63;
-const WORKOUT_TAGS = ['Strength A', 'Strength B', 'Strength C', 'Run'];
+const MAX_REST_DAYS_PER_WEEK = 2;
+const WORKOUT_TAGS = ['Strength A', 'Strength B', 'Strength C', 'Run', 'Rest'];
 const MEAL_KEYS = [
   { key: 'breakfast', label: 'Breakfast', placeholder: 'e.g., Greek yogurt & berries' },
   { key: 'lunch', label: 'Lunch', placeholder: 'e.g., Grilled chicken bowl' },
@@ -11,10 +12,10 @@ const MEAL_KEYS = [
   { key: 'dinner', label: 'Dinner', placeholder: 'e.g., Salmon, rice & broccoli' }
 ];
 const HABITS = [
-  { key: 'workout', label: 'Workout / Run', short: 'Train', desc: 'Unchecked = Rest day' },
+  { key: 'workout', label: 'Workout / Run', short: 'Train', desc: 'Session or Rest (max 2/wk)' },
   { key: 'protein', label: 'Hit Protein Target', short: 'Protein', desc: 'Stay on macro goal' },
   { key: 'calories', label: 'Stayed in Calorie Target', short: 'Calories', desc: 'Respect daily budget' },
-  { key: 'steps', label: 'Daily Steps (8,000+)', short: 'Steps', desc: 'Move throughout the day' }
+  { key: 'steps', label: 'Daily Steps', short: 'Steps', desc: 'Auto-tracked from step count' }
 ];
 const PHASES = [
   { id: 1, title: 'Phase 1: Base & Adaptation', subtitle: 'Build consistency, lock in protein & daily steps', weeks: [1, 2, 3] },
@@ -440,6 +441,42 @@ function ensureLog(userId, dateStr) {
 function getLog(userId, dateStr) {
   return state.logs[userId]?.[dateStr] || null;
 }
+function getStepGoal(userId) {
+  return Math.max(1, Number(state.users[userId]?.stepGoal) || 8000);
+}
+function getStepFraction(log, userId) {
+  const count = Number(log?.stepCount);
+  if (Number.isFinite(count) && count > 0) {
+    return Math.min(1, count / getStepGoal(userId));
+  }
+  return log?.habits?.steps ? 1 : 0;
+}
+function getDayScorePct(userId, dateStr) {
+  const log = getLog(userId, dateStr);
+  if (!log) return 0;
+  const h = log.habits || {};
+  const score = (h.workout ? 1 : 0) + (h.protein ? 1 : 0) + (h.calories ? 1 : 0) + getStepFraction(log, userId);
+  return Math.round((score / HABITS.length) * 100);
+}
+function countRestDaysInWeek(userId, dateStr, excludeDateStr = null) {
+  const dayOffset = diffDays(state.startDate, dateStr);
+  let weekStart;
+  if (dayOffset >= 0 && dayOffset < TOTAL_DAYS) {
+    weekStart = addDays(state.startDate, Math.floor(dayOffset / 7) * 7);
+  } else {
+    const dt = parseDateStr(dateStr);
+    const monOffset = (dt.getDay() + 6) % 7;
+    weekStart = addDays(dateStr, -monOffset);
+  }
+  let count = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(weekStart, i);
+    if (excludeDateStr && d === excludeDateStr) continue;
+    const h = getLog(userId, d)?.habits;
+    if (h?.workout && h?.workoutTag === 'Rest') count++;
+  }
+  return count;
+}
 function countHabitsDone(log) {
   return log?.habits ? HABITS.reduce((acc, h) => acc + (log.habits[h.key] ? 1 : 0), 0) : 0;
 }
@@ -447,8 +484,10 @@ function isDayComplete(userId, dateStr) {
   return countHabitsDone(getLog(userId, dateStr)) === HABITS.length;
 }
 function isCoreDayComplete(userId, dateStr) {
-  const h = getLog(userId, dateStr)?.habits || {};
-  const moveOk = !!(h.workout || h.steps);
+  const log = getLog(userId, dateStr);
+  const h = log?.habits || {};
+  const stepsHit = getStepFraction(log, userId) >= 1;
+  const moveOk = !!(h.workout || stepsHit);
   const dietOk = !!(h.protein || h.calories);
   return moveOk && dietOk;
 }
@@ -1199,7 +1238,7 @@ function renderDashboard(root) {
   const heroImg = activeId === 'p1' ? './images/elisa.jpg?v=8' : './images/tarang.jpg?v=6';
   const goalPct = Math.max(0, Math.min(100, Math.round(activeM.pct)));
   const todayDone = countHabitsDone(activeM.todayLog);
-  const todayPct = Math.round((todayDone / HABITS.length) * 100);
+  const todayPct = getDayScorePct(activeId, todayStr());
   const duoStreak = getDuoStreak();
   const p1CoreToday = isCoreDayComplete('p1', todayStr());
   const p2CoreToday = isCoreDayComplete('p2', todayStr());
@@ -1571,8 +1610,15 @@ function renderCheckin(root) {
   const u = state.users[uid];
   const log = ensureLog(uid, selectedDate);
   const done = countHabitsDone(log);
+  const stepGoal = getStepGoal(uid);
+  const stepFrac = getStepFraction(log, uid);
+  const stepPct = Math.round(stepFrac * 100);
+  const dayPct = getDayScorePct(uid, selectedDate);
+  const restUsedOther = countRestDaysInWeek(uid, selectedDate, selectedDate);
+  const restUsedTotal = countRestDaysInWeek(uid, selectedDate);
+  const restLocked = restUsedOther >= MAX_REST_DAYS_PER_WEEK && log.habits.workoutTag !== 'Rest';
   const circ = 2 * Math.PI * 24;
-  const offset = circ * (1 - done / HABITS.length);
+  const offset = circ * (1 - dayPct / 100);
   const prevW = getPreviousWeight(uid, selectedDate);
   const curW = typeof log.weight === 'number' && !Number.isNaN(log.weight) ? log.weight : null;
   const dPrev = curW !== null && prevW ? +(curW - prevW.weight).toFixed(2) : null;
@@ -1609,7 +1655,7 @@ function renderCheckin(root) {
         <svg width="56" height="56" viewBox="0 0 60 60">
           <circle cx="30" cy="30" r="24" fill="none" stroke="rgba(229,193,153,0.14)" stroke-width="4.5" />
           <circle class="progress-ring-circle" cx="30" cy="30" r="24" fill="none" stroke="${escapeHtml(u.color)}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" />
-          <text x="30" y="34" text-anchor="middle" fill="#FFFDFB" font-family="Doto, monospace" font-size="13" font-weight="700">${Math.round((done / HABITS.length) * 100)}%</text>
+          <text x="30" y="34" text-anchor="middle" fill="#FFFDFB" font-family="Doto, monospace" font-size="13" font-weight="700">${dayPct}%</text>
         </svg>
       </div>
     </section>
@@ -1637,6 +1683,31 @@ function renderCheckin(root) {
     <section class="card stack-sm">
       <h3 style="margin-bottom:4px;">Daily Habits</h3>
       ${HABITS.map(h => {
+        if (h.key === 'steps') {
+          const hit = stepFrac >= 1;
+          const sc = Number(log.stepCount) || 0;
+          return `
+            <div class="habit-item" style="${hit ? `background:${escapeHtml(u.color)}14;border-color:${escapeHtml(u.color)}55;` : ''}">
+              <div class="habit-row" style="cursor:default;">
+                <div class="row-wrap" style="gap:11px;flex-wrap:nowrap;align-items:center;">
+                  <span class="badge dot-font tabular-nums" style="min-width:44px;justify-content:center;${hit ? `background:${escapeHtml(u.color)};border-color:transparent;color:#0A0A0B;` : 'color:var(--crema);'}">${stepPct}%</span>
+                  <div>
+                    <strong style="font-size:13.5px;">${h.label}</strong>
+                    <p class="sub tabular-nums">${sc > 0 ? `${sc.toLocaleString()} / ${stepGoal.toLocaleString()} steps` : `0 / ${stepGoal.toLocaleString()} steps (auto)`}</p>
+                  </div>
+                </div>
+                <span style="font-size:12px;font-weight:600;color:${hit ? escapeHtml(u.color) : 'var(--muted)'};">${hit ? 'Goal Hit' : 'Auto'}</span>
+              </div>
+              <div class="habit-tags" style="flex-direction:column;align-items:stretch;gap:7px;">
+                <div class="progress-track" style="height:5px;"><div class="progress-fill" style="width:${stepPct}%;background:${escapeHtml(u.color)};"></div></div>
+                <div class="row-wrap" style="align-items:center;gap:8px;">
+                  <input id="steps-input" type="number" inputmode="numeric" class="input tabular-nums" style="max-width:200px;background:var(--card);padding:6px 10px;" placeholder="Steps today" value="${log.stepCount ?? ''}" />
+                  <span class="sub">goal: ${stepGoal.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }
         const checked = !!log.habits[h.key];
         return `
           <div class="habit-item" style="${checked ? `background:${escapeHtml(u.color)}14;border-color:${escapeHtml(u.color)}55;` : ''}">
@@ -1647,13 +1718,19 @@ function renderCheckin(root) {
                 </span>
                 <div>
                   <strong style="font-size:13.5px;">${h.label}</strong>
-                  <p class="sub">${h.key === 'steps' && log.stepCount ? `${log.stepCount.toLocaleString()} steps synced/logged` : h.desc}</p>
+                  <p class="sub">${h.key === 'workout' && log.habits.workoutTag === 'Rest' ? `Rest day (${restUsedTotal}/${MAX_REST_DAYS_PER_WEEK} used this week)` : h.desc}</p>
                 </div>
               </div>
-              <span style="font-size:12px;font-weight:600;color:${checked ? escapeHtml(u.color) : 'var(--muted)'};">${checked ? 'Done' : 'Tap'}</span>
+              <span style="font-size:12px;font-weight:600;color:${checked ? escapeHtml(u.color) : 'var(--muted)'};">${checked ? (h.key === 'workout' && log.habits.workoutTag === 'Rest' ? 'Rest' : 'Done') : 'Tap'}</span>
             </button>
-            ${h.key === 'workout' ? `<div class="habit-tags">${WORKOUT_TAGS.map(t => `<button class="tag-btn ${log.habits.workoutTag === t ? 'active' : ''}" data-workout-tag="${t}" style="${log.habits.workoutTag === t ? `background:${escapeHtml(u.color)};` : ''}">${t}</button>`).join('')}</div>` : ''}
-            ${h.key === 'steps' ? `<div class="habit-tags" style="align-items:center;"><input id="steps-input" type="number" inputmode="numeric" class="input tabular-nums" style="max-width:220px;background:var(--card);padding:6px 10px;" placeholder="Exact steps (optional)" value="${log.stepCount ?? ''}" /><span class="sub">goal: ${(u.stepGoal || 8000).toLocaleString()}</span></div>` : ''}
+            ${h.key === 'workout' ? `<div class="habit-tags" style="align-items:center;">
+              ${WORKOUT_TAGS.map(t => {
+                const isRest = t === 'Rest';
+                const disabled = isRest && restLocked;
+                const active = log.habits.workoutTag === t;
+                return `<button class="tag-btn ${active ? 'active' : ''}" data-workout-tag="${t}" ${disabled ? 'disabled style="opacity:0.38;cursor:not-allowed;" title="Max 2 rest days per week"' : (active ? `style="background:${escapeHtml(u.color)};"` : '')}>${t}${isRest ? ` (${restUsedTotal}/${MAX_REST_DAYS_PER_WEEK})` : ''}</button>`;
+              }).join('')}
+            </div>` : ''}
           </div>
         `;
       }).join('')}
@@ -1753,18 +1830,35 @@ function renderCheckin(root) {
     }
   });
   root.querySelectorAll('[data-workout-tag]').forEach(b => b.onclick = () => {
-    log.habits.workoutTag = b.dataset.workoutTag;
+    const tag = b.dataset.workoutTag;
+    if (tag === 'Rest' && log.habits.workoutTag !== 'Rest') {
+      const usedOther = countRestDaysInWeek(uid, selectedDate, selectedDate);
+      if (usedOther >= MAX_REST_DAYS_PER_WEEK) {
+        return showToast(`Rest limit reached (max ${MAX_REST_DAYS_PER_WEEK}/week)`);
+      }
+    }
+    const wasDuo = isDuoDayComplete(selectedDate);
+    log.habits.workoutTag = tag;
     log.habits.workout = true;
     persist();
     renderCheckin(root);
+    if (!wasDuo && isDuoDayComplete(selectedDate)) {
+      const ds = getDuoStreak();
+      showToast(`Duo Streak locked! ${ds} ${ds === 1 ? 'day' : 'days'} together`);
+    }
   });
   const si = root.querySelector('#steps-input');
   if (si) si.onchange = (e) => {
+    const wasDuo = isDuoDayComplete(selectedDate);
     const val = e.target.value === '' ? null : Math.max(0, Math.round(Number(e.target.value)));
     log.stepCount = val;
-    if (val !== null && val >= (u.stepGoal || 8000)) log.habits.steps = true;
+    log.habits.steps = val !== null && val >= getStepGoal(uid);
     persist();
     renderCheckin(root);
+    if (!wasDuo && isDuoDayComplete(selectedDate)) {
+      const ds = getDuoStreak();
+      showToast(`Duo Streak locked! ${ds} ${ds === 1 ? 'day' : 'days'} together`);
+    }
   };
   root.querySelectorAll('[data-meal-status]').forEach(b => b.onclick = () => {
     const [mk, st] = b.dataset.mealStatus.split(':');
