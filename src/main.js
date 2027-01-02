@@ -2411,6 +2411,9 @@ function showLaunchSplash() {
   const daysLeft = Math.max(0, TOTAL_DAYS - dayNum);
   const progressPct = Math.round((dayNum / TOTAL_DAYS) * 100);
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const startCount = daysLeft > 9 ? 9 : 0;
+  const initialCount = reduced ? daysLeft : startCount;
+  const unitLabel = (n) => (n === 1 ? 'DAY' : 'DAYS');
 
   const overlay = document.createElement('div');
   overlay.className = 'splash-overlay';
@@ -2424,10 +2427,10 @@ function showLaunchSplash() {
         </svg>
       </div>
     </div>
-    <div class="splash-count">${daysLeft} ${daysLeft === 1 ? 'DAY' : 'DAYS'} LEFT</div>
+    <div class="splash-count tabular-nums" id="splash-count">${initialCount} ${unitLabel(initialCount)} LEFT</div>
     <div class="splash-progress-wrap">
       <div class="splash-progress-track">
-        <div class="splash-progress-fill" style="width:${progressPct}%;"></div>
+        <div class="splash-progress-fill" id="splash-progress-fill" style="width:${reduced ? progressPct : 0}%;"></div>
       </div>
       <div class="splash-progress-meta">
         <span>D${dayNum} / ${TOTAL_DAYS}</span>
@@ -2446,8 +2449,34 @@ function showLaunchSplash() {
   }
 
   document.body.appendChild(overlay);
-  const holdMs = reduced ? 600 : 1900;
+
+  const countEl = overlay.querySelector('#splash-count');
+  const fillEl = overlay.querySelector('#splash-progress-fill');
+  let rafId = null;
+
+  if (!reduced && countEl) {
+    const durationMs = 1150;
+    const t0 = performance.now();
+    requestAnimationFrame(() => {
+      if (fillEl) fillEl.style.width = `${progressPct}%`;
+    });
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3); // smooth ease-out cubic
+      const val = Math.round(startCount + (daysLeft - startCount) * eased);
+      countEl.textContent = `${val} ${unitLabel(val)} LEFT`;
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        rafId = null;
+      }
+    };
+    rafId = requestAnimationFrame(step);
+  }
+
+  const holdMs = reduced ? 600 : 1950;
   setTimeout(() => {
+    if (rafId) cancelAnimationFrame(rafId);
     overlay.classList.add('exit');
     setTimeout(() => overlay.remove(), reduced ? 220 : 520);
   }, holdMs);
